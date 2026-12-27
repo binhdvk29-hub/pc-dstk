@@ -2414,7 +2414,8 @@ var __vlmRestoreScrolls = function (saved) {
       for(var i=0;i<actives.length;i++){
         var sk=actives[i];if(!sk||sk.id==null||sk.id==="basic")continue;
         var sid=Number(sk.id);var meta=typeof T!=="undefined"&&T?T[sk.id]:null;
-        if(meta&&typeof E3==="function"&&!E3(meta,mounted))continue;
+        var canAutoDismount=(typeof S3==="function")?Boolean(S3()):(o.autoRide!==false);
+        if(!canAutoDismount&&meta&&typeof E3==="function"&&!E3(meta,mounted))continue;
         if(meta&&typeof te==="function"&&te(meta))continue;
         var req=Number((meta&&meta.req)||sk.req||0)||0;
         var form=(meta&&meta.form!=null)?Number(meta.form):-1;
@@ -2545,6 +2546,10 @@ var __vlmRestoreScrolls = function (saved) {
         }
         if(chosen&&o.main!==chosen.id){
           st.reflectSwitched=true;
+          if(chosen.id!=="basic"&&l.mounted&&typeof T!=="undefined"&&T&&T[chosen.id]&&typeof E3==="function"&&!E3(T[chosen.id],true)&&typeof Ka==="function"){
+            if((l.rideCd||0)>0)l.rideCd=0;
+            Ka(false,true);
+          }
           o.main=chosen.id;o.mainLock=true;o.rot=false;
           writeVaOrig(st);
           commitUi();
