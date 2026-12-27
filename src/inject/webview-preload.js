@@ -2499,7 +2499,7 @@ var __vlmRestoreScrolls = function (saved) {
       if(changed)commitUi();
       return changed;
     }
-    if(jr&&Date.now()<jr.until&&jr.main!=null&&o.main!==jr.main){
+    if(jr&&Date.now()<jr.until&&jr.main!=null&&o.main!==jr.main&&isLowVaSkill(o.main)){
       o.main=jr.main;o.mainLock=jr.mainLock;o.rot=jr.rot;
       commitUi();
       return true;
