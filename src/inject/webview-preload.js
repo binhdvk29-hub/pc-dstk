@@ -58,6 +58,12 @@ function patchGameScriptSource(code) {
     patched = patched.replace(jDAnchor, jDRepl);
   }
 
+  const compAnchor = 'if (inReach && actor.t <= 1e-9) {';
+  const compRepl = 'if (inReach && actor.t <= 1e-9 && !window.__VLM_VA_BLOCK_COMPANION__) {';
+  if (patched.includes(compAnchor)) {
+    patched = patched.replace(compAnchor, compRepl);
+  }
+
   const towerKiteHelper = `
 var __vlmGetTowerCorners = function () {
   const g = typeof Z0 !== "undefined" && Z0 ? Z0.g : null;
@@ -998,6 +1004,9 @@ window.__VLM_GAME_ACTIONS__ = {
       return grpSet.has(Number(item.set.grp));
     });
     if (!candidates.length) return { ok: true, sold: 0, gold: 0, kept: keptUids.size };
+    if (typeof localTownOnlyEnabled === "function" && localTownOnlyEnabled() && typeof localTownReady === "function" && !localTownReady()) {
+      return { ok: false, reason: "need_town", sold: 0, gold: 0, kept: keptUids.size };
+    }
     if (typeof localEquipmentAuthority === "function" && localEquipmentAuthority() &&
         typeof localEquipmentRun === "function" && typeof localEquipmentSell === "function") {
       try {
@@ -1010,6 +1019,135 @@ window.__VLM_GAME_ACTIONS__ = {
       }
     }
     return { ok: false, reason: "no_sell_api", sold: 0, gold: 0 };
+  },
+  isTownOnlyActive: function () {
+    return Boolean(typeof localTownOnlyEnabled === "function" && localTownOnlyEnabled());
+  },
+  isTownReady: function () {
+    return typeof localTownReady === "function" ? !!localTownReady() : true;
+  },
+  hasTownPending: function () {
+    return Boolean(typeof localTownPending !== "undefined" && localTownPending);
+  },
+  goTown: function () {
+    if (typeof o === "undefined" || !o || !o.fac || typeof nc !== "function") return { ok: false, reason: "no_fn" };
+    if (typeof l === "undefined" || !l) return { ok: false, reason: "no_state" };
+    if (l.town) return { ok: true, already: true, ready: this.isTownReady() };
+    if (l.deadT > 0 || l.trongThuong || (l.tpCd || 0) > 0) return { ok: false, reason: "cooldown_or_dead" };
+    if (l.dg || l.tower || l.sat || l.battlefield || l.__vlmVaState) return { ok: false, reason: "in_combat_instance" };
+    try { nc(true); return { ok: true, going: true }; } catch (err) { return { ok: false, reason: String(err && err.message ? err.message : err) }; }
+  },
+  ensureInTownReady: async function (maxWaitMs) {
+    if (!this.isTownOnlyActive() || this.isTownReady()) return { ok: true, ready: true };
+    if (typeof l !== "undefined" && l && (l.dg || l.tower || l.sat || l.battlefield || l.__vlmVaState || l.deadT > 0 || l.trongThuong)) {
+      return { ok: false, reason: "in_combat_instance" };
+    }
+    const g = this.goTown();
+    if (!g || !g.ok) return { ok: false, reason: (g && g.reason) || "go_town_failed" };
+    const deadline = Date.now() + Math.max(1000, Number(maxWaitMs) || 9500);
+    while (Date.now() < deadline) {
+      if (this.isTownReady()) return { ok: true, ready: true };
+      await new Promise(function (resolve) { setTimeout(resolve, 400); });
+    }
+    return this.isTownReady() ? { ok: true, ready: true } : { ok: false, reason: "need_town" };
+  },
+  leaveTown: function () {
+    if (typeof o === "undefined" || !o || !o.fac || typeof en !== "function") return { ok: false, reason: "no_fn" };
+    if (typeof l === "undefined" || !l || !l.town) return { ok: true, left: false, reason: "not_in_town" };
+    if (l.deadT > 0 || l.trongThuong || (l.tpCd || 0) > 0) return { ok: false, reason: "cooldown_or_dead" };
+    try { en(); return { ok: true, left: true }; } catch (err) { return { ok: false, reason: String(err && err.message ? err.message : err) }; }
+  },
+  hasSellableSharedGold: function (grpList, keepSetIds) {
+    try {
+      if (typeof o === "undefined" || !o || !Array.isArray(o.inv) || !Array.isArray(grpList) || !grpList.length) return false;
+      const grpSet = new Set(grpList.map(function (g) { return Number(g); }).filter(function (g) { return Number.isFinite(g) && g > 0; }));
+      if (!grpSet.size) return false;
+      const keptUids = new Set();
+      const idToKey = { kim_phong: "kimphong", thien_hoang: "thienhoang", dinh_quoc: "dinhquoc", dong_sat: "dongsat", an_bang: "anbang" };
+      const keepKeys = (Array.isArray(keepSetIds) ? keepSetIds : []).map(function (sid) { return idToKey[String(sid || "").trim()] || String(sid || "").trim(); }).filter(Boolean);
+      if (keepKeys.length && typeof GOLD_SET_EXCHANGE !== "undefined" && Array.isArray(GOLD_SET_EXCHANGE) && typeof goldSetOf === "function" && typeof goldSetPieces === "function") {
+        const rej = window.__VLM_GOLD_SET_REJECTED__ instanceof Set ? window.__VLM_GOLD_SET_REJECTED__ : null;
+        for (const set of GOLD_SET_EXCHANGE) {
+          if (!keepKeys.includes(set.key)) continue;
+          for (const piece of goldSetPieces(set)) {
+            const first = o.inv.find(function (it) {
+              if (!it || goldSetOf(it) !== set || it.n !== piece.n) return false;
+              if (typeof goldSetRefusal === "function" && goldSetRefusal(it)) return false;
+              const eid = String(it.equipmentId || it.uid || "");
+              return !(rej && eid && rej.has(eid));
+            });
+            if (first && first.uid !== undefined) keptUids.add(first.uid);
+          }
+        }
+      }
+      return o.inv.some(function (item) {
+        if (!item || !item.set || item.set.kind !== "gold") return false;
+        if (keptUids.has(item.uid)) return false;
+        if (item.lock || (Number(item.enh) || 0) > 0) return false;
+        if (typeof lootAlwaysProtected === "function" && lootAlwaysProtected(item)) return false;
+        if (typeof autoLootEquipment === "function" && !autoLootEquipment(item)) return false;
+        const isCommon = typeof autoLootCommonGold === "function"
+          ? autoLootCommonGold(item)
+          : !(Array.isArray(item.req) && item.req.some(function (r) { return r && r[0] === 39; }));
+        return isCommon && grpSet.has(Number(item.set.grp));
+      });
+    } catch (_) { return false; }
+  },
+  hasCompleteGoldSet: function (setIds) {
+    try {
+      if (typeof o === "undefined" || !o || !Array.isArray(o.inv) || typeof GOLD_SET_EXCHANGE === "undefined" || !Array.isArray(GOLD_SET_EXCHANGE) || typeof goldSetOf !== "function" || typeof goldSetPieces !== "function") return false;
+      const quota = window.__VLM_GOLD_SET_QUOTA__;
+      const dayNow = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+      if (quota && quota.day === dayNow && Number.isSafeInteger(quota.used) && Number.isSafeInteger(quota.daily) && quota.daily > 0 && quota.used >= quota.daily) return false;
+      const idToKey = { kim_phong: "kimphong", thien_hoang: "thienhoang", dinh_quoc: "dinhquoc", dong_sat: "dongsat", an_bang: "anbang" };
+      const enabledKeys = (Array.isArray(setIds) ? setIds : []).map(function (sid) { return idToKey[String(sid || "").trim()] || String(sid || "").trim(); }).filter(Boolean);
+      if (!enabledKeys.length) return false;
+      const rej = window.__VLM_GOLD_SET_REJECTED__ instanceof Set ? window.__VLM_GOLD_SET_REJECTED__ : null;
+      for (const set of GOLD_SET_EXCHANGE) {
+        if (!enabledKeys.includes(set.key)) continue;
+        const pieces = goldSetPieces(set);
+        if (!pieces.length) continue;
+        let complete = true;
+        for (const piece of pieces) {
+          const found = o.inv.find(function (it) {
+            if (!it || goldSetOf(it) !== set || it.n !== piece.n) return false;
+            if (typeof goldSetRefusal === "function" && goldSetRefusal(it)) return false;
+            const eid = String(it.equipmentId || it.uid || "");
+            return !(rej && eid && rej.has(eid));
+          });
+          if (!found) { complete = false; break; }
+        }
+        if (complete) return true;
+      }
+      return false;
+    } catch (_) { return false; }
+  },
+  sellTownTrash: async function () {
+    try {
+      if (typeof o === "undefined" || !o || !Array.isArray(o.inv)) return { ok: false, reason: "no_char", sold: 0, gold: 0 };
+      if (typeof localTownOnlyEnabled === "function" && localTownOnlyEnabled() && typeof localTownReady === "function" && !localTownReady()) return { ok: false, reason: "need_town", sold: 0, gold: 0 };
+      if ((typeof localRewardBusy !== "undefined" && localRewardBusy) ||
+          (typeof localRewardPending === "function" && localRewardPending()) ||
+          (window.localGameStorage && window.localGameStorage.frozen)) {
+        return { ok: false, reason: "tx_busy", sold: 0, gold: 0 };
+      }
+      if (typeof mA !== "function" || typeof Ja !== "function" || typeof localEquipmentCommand !== "function" || typeof Pv !== "function") {
+        return { ok: false, reason: "no_sell_api", sold: 0, gold: 0 };
+      }
+      const list = o.inv.filter(function (a) {
+        if (!a || mA(a) || Ja(a)) return false;
+        if (typeof __vlmShouldKeepGoldSetPiece === "function" && __vlmShouldKeepGoldSetPiece(a)) return false;
+        return true;
+      });
+      if (!list.length) return { ok: true, sold: 0, gold: 0 };
+      const before = Number(o.gold) || 0;
+      const ids = list.map(function (item) { return item.equipmentId; }).filter(Boolean);
+      const res = await localEquipmentCommand("sell-many", [ids], function () { return Pv(); });
+      if (!res) return { ok: false, reason: "refused", sold: 0, gold: 0 };
+      return { ok: true, sold: list.length, gold: Math.max(0, (Number(o.gold) || 0) - before) };
+    } catch (err) {
+      return { ok: false, reason: String(err && err.message ? err.message : err), sold: 0, gold: 0 };
+    }
   },
   getGoldSetStatus: async function (forceRefresh) {
     if (typeof o === "undefined" || !o || !o.fac || !Array.isArray(o.inv)) {
@@ -1072,6 +1210,9 @@ window.__VLM_GAME_ACTIONS__ = {
   exchangeGoldSets: async function (setIds) {
     if (typeof o === "undefined" || !o || !o.fac || !Array.isArray(o.inv)) {
       return { ok: false, reason: "no_char", exchanged: 0, kim: 0 };
+    }
+    if (typeof localTownOnlyEnabled === "function" && localTownOnlyEnabled() && typeof localTownReady === "function" && !localTownReady()) {
+      return { ok: false, reason: "need_town", exchanged: 0, kim: 0 };
     }
     if ((typeof localRewardBusy !== "undefined" && localRewardBusy) ||
         (typeof localRewardPending === "function" && localRewardPending()) ||
@@ -2215,6 +2356,209 @@ var __vlmRestoreScrolls = function (saved) {
   if (patched.includes(towerCapAnchor)) {
     patched = patched.replace(towerCapAnchor, () => towerCapRepl);
   }
+
+  // Hook C: Hỗ trợ Vượt Ải (Ải 27 chống phản dame, tự đổi chiêu 1x/3x/auto, tự phục hồi khi sang Ải 28+ / rời VA)
+  const vaAssistScript = `
+(function(){
+  if (window.__VLM_VA_ASSIST_INSTALLED__) return;
+  window.__VLM_VA_ASSIST_INSTALLED__ = true;
+  var VA_ORIG_KEY = "__vlm_va_orig_v1";
+  var SK_1X = new Set([10,29,34,45,63,65,80,85,99,102,119,122,135,145,153,155,169]);
+  var SK_3X = new Set([31,35,37,47,50,54,64,68,82,105,113,138,139,140,158,164,172,272,317,385]);
+  function readVaOrig(){try{var r=sessionStorage.getItem(VA_ORIG_KEY);return r?JSON.parse(r):null;}catch{return null;}}
+  function writeVaOrig(st){try{sessionStorage.setItem(VA_ORIG_KEY,JSON.stringify({origMain:st.origMain,origMainLock:st.origMainLock,origRot:st.origRot,savedAuraOff:st.savedAuraOff||null,reflectSwitched:!!st.reflectSwitched,savedAt:Date.now()}));}catch{}}
+  function clearVaOrig(){try{sessionStorage.removeItem(VA_ORIG_KEY);}catch{}}
+  function commitUi(){try{if(typeof l!=="undefined"&&l)l.dirty=true;if(typeof D0==="function")D0();if(typeof V==="function")V();if(typeof $) $();}catch{}}
+  function findBestHigh(){
+    try{
+      var P=typeof l!=="undefined"&&l&&l.P?l.P:null;
+      var actives=(P&&Array.isArray(P.actives))?P.actives:[];
+      var best=0,bestScore=-1;
+      for(var i=0;i<actives.length;i++){
+        var sk=actives[i];if(!sk||sk.id==null||sk.id==="basic")continue;
+        var sid=Number(sk.id);var meta=typeof T!=="undefined"&&T?T[sk.id]:null;
+        var req=Number((meta&&meta.req)||sk.req||0)||0;
+        var lv=(typeof o!=="undefined"&&o&&o.sk)?(o.sk[sid]|0):0;
+        if(req>=80&&lv>=1){var score=(Number(sk.dps)||0)+lv*10;if(score>bestScore){bestScore=score;best=sid;}}
+      }
+      return best;
+    }catch{return 0;}
+  }
+  function countNear(rad){
+    try{
+      if(typeof v==="undefined"||!v||typeof l==="undefined"||!l||!Array.isArray(l.enemies))return 0;
+      var c=0;for(var i=0;i<l.enemies.length;i++){var e=l.enemies[i];if(e&&!e.dead&&Math.hypot(e.x-v.x,e.y-v.y)<=(rad||96))c++;}return c;
+    }catch{return 0;}
+  }
+  function pickPlan(){
+    var fb={id:"basic",tier:"basic",estTargets:1,hasLeech:false,leechRatio:0,spotRadius:0,dps:0,isSafe1x:true};
+    try{
+      var P=typeof l!=="undefined"&&l&&l.P?l.P:null;
+      var mounted=Boolean(typeof l!=="undefined"&&l&&l.mounted);
+      var leechVal=(P?Number(P.leech):0)||0;
+      var maxHp=Math.max(1,Number((P&&(P.life||P.lifeMax))||1000));
+      var lifeRecPct=Math.max(0,Number(P&&P.lifeRecoveryPct)||0);
+      var actives=(P&&Array.isArray(P.actives))?P.actives:[];
+      var c1x=[],c3x=[],cLeech=[],cSpot=[];
+      for(var i=0;i<actives.length;i++){
+        var sk=actives[i];if(!sk||sk.id==null||sk.id==="basic")continue;
+        var sid=Number(sk.id);var meta=typeof T!=="undefined"&&T?T[sk.id]:null;
+        if(meta&&typeof E3==="function"&&!E3(meta,mounted))continue;
+        if(meta&&typeof te==="function"&&te(meta))continue;
+        var req=Number((meta&&meta.req)||sk.req||0)||0;
+        var form=(meta&&meta.form!=null)?Number(meta.form):-1;
+        var is1x=SK_1X.has(sid)||(req>0&&req<=15);
+        var is3x=!is1x&&(SK_3X.has(sid)||(req>=20&&req<=35));
+        var geo=sk.geo||(meta&&meta.geo)||null;
+        var isSelf=Boolean(sk.around||form===7||(geo&&(geo.k==="self"||geo.k==="wall")));
+        var isSpot=Boolean(form===6||(geo&&geo.k==="spot"));
+        var spotR=Number((geo&&(geo.r||geo.area))||(isSpot?96:0))||0;
+        var isPoison=Number((sk.parts&&sk.parts.poison)||(meta&&meta.parts&&meta.parts.poison)||0)>0;
+        var isWpn=Boolean(sk.wpn||sk.ext||sk.basic||(meta&&(meta.wpn||meta.phys)));
+        var hasLeech=Boolean(isWpn&&leechVal>=3);
+        var dps=Number(sk.dps)||0;var rate=Math.max(0.5,Number(sk.rate)||1.2);
+        var hitDmg=Number(sk.tot)||(dps>0?dps/rate:0);
+        var heal=(isWpn&&leechVal>0&&hitDmg>0)?(hitDmg*(leechVal/100)*(1+lifeRecPct/100)):0;
+        var lr=heal/(maxHp*0.10);
+        var cand={id:Number.isFinite(sid)?sid:sk.id,tier:is1x?"1x":(is3x?"3x":"other"),estTargets:(is1x&&!isSelf)?1:3,hasLeech:hasLeech,leechRatio:lr,spotRadius:spotR,dps:dps,isSafe1x:is1x&&!isSelf,isPoison:isPoison};
+        if(is1x&&!isSelf)c1x.push(cand);
+        if(is3x&&!isSelf&&!isPoison)c3x.push(cand);
+        if(is3x&&isWpn&&!sk.ev&&!isSelf&&!isPoison&&leechVal>=5&&lr>=0.70)cLeech.push(cand);
+        if(is3x&&isSpot&&!isWpn&&!isSelf&&!sk.ev&&!isPoison&&spotR<=130)cSpot.push(cand);
+      }
+      c1x.sort(function(a,b){return b.dps-a.dps;});
+      c3x.sort(function(a,b){return (b.leechRatio-a.leechRatio)||(b.dps-a.dps);});
+      cLeech.sort(function(a,b){return (b.leechRatio-a.leechRatio)||(b.dps-a.dps);});
+      cSpot.sort(function(a,b){return b.dps-a.dps;});
+      var safe=c1x[0]||c3x[0]||Object.assign({},fb,{hasLeech:leechVal>=3});
+      return {safe:safe,best1x:c1x[0]||null,best3x:c3x[0]||null,burstLeech:cLeech[0]||null,burstCappedAoe:cSpot[0]||null};
+    }catch{return {safe:fb,best1x:null,best3x:null,burstLeech:null,burstCappedAoe:null};}
+  }
+  function getVaMeta(){
+    try{
+      var room=(typeof vuotAi!=="undefined"&&vuotAi&&typeof vuotAi.room==="function")?vuotAi.room():null;
+      var b=(typeof worldBossNativeClient!=="undefined"&&worldBossNativeClient&&typeof worldBossNativeClient.battle==="function")?worldBossNativeClient.battle():null;
+      var inVa=Boolean((room&&(room.state==="active"||room.status==="active"||room.startedAt||room.inBattle))||(b&&(b.mode==="vuot-ai"||b.kind==="vuot-ai"||b.vuotAi)));
+      var stage=Number((room&&(room.stage||room.wave))||(b&&(b.stage||b.wave))||0)||0;
+      var mode=String((room&&room.stageMode)||(b&&b.stageMode)||"");
+      var hp=Number(room&&room.stageHp)||0;var maxHp=Number(room&&room.stageMaxHp)||0;
+      return {inVa:inVa,stage:stage,mode:mode,hp:hp,maxHp:maxHp};
+    }catch{return {inVa:false,stage:0,mode:"",hp:0,maxHp:0};}
+  }
+  function restoreVa(unlockFb){
+    window.__VLM_VA_BLOCK_COMPANION__=false;
+    if(typeof o==="undefined"||!o)return false;
+    var st=(typeof l!=="undefined"&&l&&l.__vlmVaState)?l.__vlmVaState:readVaOrig();
+    if(st){
+      var changed=false;
+      if(o.auraOff&&st.savedAuraOff){for(var k in st.savedAuraOff)o.auraOff[k]=st.savedAuraOff[k];changed=true;}
+      if(st.reflectSwitched){o.main=st.origMain;o.mainLock=st.origMainLock;o.rot=st.origRot;changed=true;}
+      if(typeof l!=="undefined"&&l)l.__vlmVaState=null;
+      clearVaOrig();
+      if(changed)commitUi();
+      return changed;
+    }
+    if(unlockFb){
+      var healed=false;
+      var curId=o.main==="basic"?"basic":Number(o.main);
+      if(curId==="basic"||((curId===153||curId===155||curId===63)&&o.sk&&(o.sk[curId]|0)<=2)){
+        var best=findBestHigh();if(best>0&&curId!==best){o.main=best;o.mainLock=false;healed=true;}
+      }
+      if((o.fac==="wudu"||o.fac===3)&&o.sk&&(o.sk[69]|0)>0&&o.auraOff&&o.auraOff[69]===true){o.auraOff[69]=false;healed=true;}
+      if(healed)commitUi();
+      return healed;
+    }
+    return false;
+  }
+  window.__VLM_VA_ASSIST__={restore:restoreVa,pickPlan:pickPlan};
+  setInterval(function(){
+    try{
+      if(typeof o==="undefined"||!o||!o.fac||typeof l==="undefined"||!l)return;
+      var cfg=window.__VLM_VA_CFG__||{};
+      var antiReflect=cfg.antiReflect!==false;
+      var switchSkill=cfg.switchSkill!==false;
+      var skillMode=String(cfg.skillMode||"auto");
+      var autoRestore=cfg.autoRestore!==false;
+      var meta=getVaMeta();
+      if(!meta.inVa){
+        if(autoRestore)restoreVa(true);
+        else window.__VLM_VA_BLOCK_COMPANION__=false;
+        return;
+      }
+      var isReflect=meta.mode==="reflect"||meta.stage===27;
+      var isPreReflect=meta.stage===26&&meta.maxHp>0&&(meta.hp/meta.maxHp)<=0.35;
+      if(meta.stage>=28){
+        if(autoRestore)restoreVa(false);
+        else window.__VLM_VA_BLOCK_COMPANION__=false;
+        return;
+      }
+      if(!isReflect&&!isPreReflect){
+        window.__VLM_VA_BLOCK_COMPANION__=false;
+        return;
+      }
+      if(!antiReflect&&!switchSkill)return;
+      var st=l.__vlmVaState;
+      if(!st){
+        var curMainRaw=o.main==="basic"?"basic":Number(o.main);
+        var isFb=curMainRaw==="basic"||curMainRaw===153||curMainRaw===155||curMainRaw===63;
+        var bestHigh=isFb?findBestHigh():0;
+        st={origMain:bestHigh>0?bestHigh:o.main,origMainLock:bestHigh>0?false:o.mainLock,origRot:o.rot,savedAuraOff:null,reflectSwitched:false,plan:null,lastHitT:0,vaHold:false,vaHoldSince:0};
+        l.__vlmVaState=st;
+      }
+      if(antiReflect){
+        window.__VLM_VA_BLOCK_COMPANION__=true;
+        if(l.petPos&&(Number(l.petPos.t)||0)<0.8)l.petPos.t=0.8;
+        if((o.fac==="wudu"||o.fac===3)&&o.auraOff&&o.auraOff[69]!==true){
+          if(!st.savedAuraOff)st.savedAuraOff={};
+          if(st.savedAuraOff[69]===undefined)st.savedAuraOff[69]=Boolean(o.auraOff[69]);
+          o.auraOff[69]=true;
+          writeVaOrig(st);
+          commitUi();
+        }
+      }
+      var maxHp=Math.max(1,Number((l.P&&(l.P.life||l.P.lifeMax))||l.maxLife||1000));
+      var hpRatio=(Number(l.life)||0)/maxHp;
+      if(switchSkill){
+        if(!st.plan)st.plan=pickPlan();
+        var plan=st.plan;
+        var chosen=plan.safe;
+        if(skillMode==="1x")chosen=plan.best1x||plan.safe;
+        else if(skillMode==="3x")chosen=plan.best3x||plan.safe;
+        else{
+          if(plan.burstLeech&&(!isReflect||hpRatio>=0.45))chosen=plan.burstLeech;
+          else if(isReflect&&plan.burstCappedAoe){
+            var nearCnt=countNear(plan.burstCappedAoe.spotRadius||96);
+            var potBusy=Boolean(l.potCd&&l.potCd.life>0.05);
+            if(nearCnt<=6&&!potBusy&&hpRatio>=0.88)chosen=plan.burstCappedAoe;
+          }
+        }
+        if(chosen&&o.main!==chosen.id){
+          st.reflectSwitched=true;
+          o.main=chosen.id;o.mainLock=true;o.rot=false;
+          writeVaOrig(st);
+          commitUi();
+        }
+      }
+      if(antiReflect&&isReflect){
+        var hitT=Number(l.tgtHitT)||0;
+        if(hitT>(st.lastHitT||0)){
+          st.lastHitT=hitT;
+          var curLr=(st.plan&&st.plan.burstLeech&&o.main===st.plan.burstLeech.id)?st.plan.burstLeech.leechRatio:0;
+          if(curLr<0.85&&!l.moveTo){
+            var isSpot=Boolean(st.plan&&st.plan.burstCappedAoe&&o.main===st.plan.burstCappedAoe.id);
+            var gap=isSpot?0.36:(hpRatio>=0.60?0:0.20);
+            if(gap>0)l.atkT=Math.max(Number(l.atkT)||0,gap);
+          }
+        }
+        if(hpRatio<0.28&&Date.now()-(st.vaHoldSince||0)>2500){st.vaHold=true;st.vaHoldSince=Date.now();}
+        if(st.vaHold&&(hpRatio>=0.42||Date.now()-(st.vaHoldSince||0)>=1500))st.vaHold=false;
+        if(st.vaHold)l.atkT=Math.max(Number(l.atkT)||0,0.20);
+      }
+    }catch{}
+  },120);
+})();
+`;
+  patched = patched + "\n" + vaAssistScript;
 
   return patched;
 }

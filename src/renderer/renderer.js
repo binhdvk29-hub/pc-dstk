@@ -71,6 +71,10 @@
   const apTowerAfterLimit = document.getElementById('apTowerAfterLimit');
   const apTowerAntiStuck = document.getElementById('apTowerAntiStuck');
   const apTowerStuckCd = document.getElementById('apTowerStuckCd');
+  const apVaAntiReflect = document.getElementById('apVaAntiReflect');
+  const apVaSwitchSkill = document.getElementById('apVaSwitchSkill');
+  const apVaReflectSkillMode = document.getElementById('apVaReflectSkillMode');
+  const apVaAutoRestore = document.getElementById('apVaAutoRestore');
   const evChristmasCheckIn = document.getElementById('evChristmasCheckIn');
   const evChristmasEscort = document.getElementById('evChristmasEscort');
   const evChristmasBoss = document.getElementById('evChristmasBoss');
@@ -1160,6 +1164,10 @@
     if (apTowerAfterLimit) apTowerAfterLimit.value = ap.towerAfterLimitMode === 'keep' ? 'keep' : 'farm';
     if (apTowerAntiStuck) apTowerAntiStuck.checked = Boolean(ap.towerAntiStuck);
     if (apTowerStuckCd) apTowerStuckCd.value = String(Math.min(180, Math.max(2, Math.floor(Number(ap.towerStuckCooldownMin) || 10))));
+    if (apVaAntiReflect) apVaAntiReflect.checked = ap.vaAntiReflect !== false;
+    if (apVaSwitchSkill) apVaSwitchSkill.checked = ap.vaSwitchSkill !== false;
+    if (apVaReflectSkillMode) apVaReflectSkillMode.value = ['auto', '1x', '3x'].includes(ap.vaReflectSkillMode) ? ap.vaReflectSkillMode : 'auto';
+    if (apVaAutoRestore) apVaAutoRestore.checked = ap.vaAutoRestore !== false;
     evChristmasCheckIn.checked = Boolean(ap.evChristmasCheckIn);
     evChristmasEscort.checked = Boolean(ap.evChristmasEscort);
     evChristmasBoss.checked = Boolean(ap.evChristmasBoss);
@@ -1230,6 +1238,10 @@
       towerAfterLimitMode: apTowerAfterLimit?.value === 'keep' ? 'keep' : 'farm',
       towerAntiStuck: Boolean(apTowerAntiStuck?.checked),
       towerStuckCooldownMin: Math.min(180, Math.max(2, Math.floor(Number(apTowerStuckCd?.value) || 10))),
+      vaAntiReflect: apVaAntiReflect ? Boolean(apVaAntiReflect.checked) : true,
+      vaSwitchSkill: apVaSwitchSkill ? Boolean(apVaSwitchSkill.checked) : true,
+      vaReflectSkillMode: apVaReflectSkillMode && ['auto', '1x', '3x'].includes(apVaReflectSkillMode.value) ? apVaReflectSkillMode.value : 'auto',
+      vaAutoRestore: apVaAutoRestore ? Boolean(apVaAutoRestore.checked) : true,
       evChristmasCheckIn: evChristmasCheckIn.checked,
       evChristmasEscort: evChristmasEscort.checked,
       evChristmasBoss: evChristmasBoss.checked,
