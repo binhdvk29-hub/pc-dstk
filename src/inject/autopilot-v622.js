@@ -65,7 +65,7 @@
         autoBuyKnbQty: 0,
         doWorldBossHk: true,
         sellSharedGoldSets: [],
-        autoExchangeGoldSets: true,
+        autoExchangeGoldSets: false,
         exchangeGoldSets: ['kim_phong', 'thien_hoang', 'dinh_quoc'],
         vaAntiReflect: true,
         vaSwitchSkill: true,
@@ -1830,7 +1830,7 @@
         }
         return out;
       };
-      const keepGoldSetIds = (ap.autoExchangeGoldSets !== false && Array.isArray(ap.exchangeGoldSets))
+      const keepGoldSetIds = (ap.autoExchangeGoldSets === true && Array.isArray(ap.exchangeGoldSets))
         ? ap.exchangeGoldSets
         : [];
       if (actionsGoldSell && typeof actionsGoldSell.setGoldSetProtectKeys === 'function') {
@@ -1843,15 +1843,25 @@
         const trip = state.townTrip;
         const finishTrip = async (noteTxt) => {
           const retMode = trip.returnMode || 'farm';
+          let ltRes = null;
+          try { if (typeof actionsGoldSell.leaveTown === 'function') ltRes = actionsGoldSell.leaveTown(); } catch (_) {}
+          if (ltRes && !ltRes.ok && ltRes.reason === 'cooldown_or_dead' && now - trip.startedAt < 40000) {
+            trip.leaving = true;
+            setAction('Đang chờ hồi dịch chuyển rời Biện Kinh...');
+            return;
+          }
           state.townTrip = null;
           state.enteredTownAt = 0;
-          try { if (typeof actionsGoldSell.leaveTown === 'function') actionsGoldSell.leaveTown(); } catch (_) {}
           if (retMode === 'tower') { try { await withStealth(() => switchMode('tower')); } catch (_) {} }
           else if (retMode === 'quest') { try { await withStealth(() => switchMode('quest')); } catch (_) {} }
           setAction(`Quay lại ${retMode === 'tower' ? 'Leo Tháp' : (retMode === 'quest' ? 'Dã Tẩu' : 'Luyện Công')}${noteTxt ? ` (${noteTxt})` : ''}`);
         };
         const townBarEl = document.getElementById('townBar');
         const inTownNow = Boolean(live?.town || (townBarEl && isVisible(townBarEl)));
+        if (trip.leaving) {
+          await finishTrip(trip.doneNotes || trip.reason);
+          return;
+        }
         if (!inTownNow) {
           if (now - trip.startedAt > 15000) { state.townTrip = null; }
           else {
@@ -1869,25 +1879,47 @@
           return;
         } else {
           if (!trip.readyAt) trip.readyAt = now;
-          if (!trip.doneSteps) {
-            trip.doneSteps = true;
-            const notes = [];
-            if ((ap.autoSellTown || invCntNow >= Math.max(45, invMaxNow - 3)) && typeof actionsGoldSell.sellTownTrash === 'function') {
-              const sr = await runWithTxLock(() => actionsGoldSell.sellTownTrash().catch(() => null), 6000);
-              if (sr && sr.ok && sr.sold > 0) { state.lastSellAt = Date.now(); notes.push(`bán ${sr.sold} món`); }
+          if (!Array.isArray(trip.notes)) trip.notes = [];
+          const stepIdx = trip.stepIdx | 0;
+          if (stepIdx < 4) {
+            if (stepIdx === 0) {
+              if (ap.autoSellTown && typeof actionsGoldSell.sellTownTrash === 'function') {
+                if (state.txBusy || Date.now() < (state.txCooldownUntil || 0)) { setAction('Đang chờ nhịp giao dịch tại Biện Kinh...'); return; }
+                const sr = await runWithTxLock(() => actionsGoldSell.sellTownTrash().catch(() => null), 6000);
+                if (sr && sr.ok && sr.sold > 0) { state.lastSellAt = Date.now(); trip.notes.push(`bán ${sr.sold} món`); }
+              }
+              trip.stepIdx = 1;
+              trip.doneNotes = trip.notes.join(', ');
+              return;
             }
-            if (keepGoldSetIds.length > 0 && typeof actionsGoldSell.exchangeGoldSets === 'function') {
-              const er = await runWithTxLock(() => actionsGoldSell.exchangeGoldSets(keepGoldSetIds).catch(() => null), 6000);
-              if (er && er.exchanged > 0) { state.lastGoldSetAt = Date.now(); notes.push(`đổi ${er.exchanged} bộ HKC (+${er.kim} KNB)`); }
+            if (stepIdx === 1) {
+              if (keepGoldSetIds.length > 0 && typeof actionsGoldSell.exchangeGoldSets === 'function') {
+                if (state.txBusy || Date.now() < (state.txCooldownUntil || 0)) { setAction('Đang chờ nhịp đổi bộ HKC tại Biện Kinh...'); return; }
+                const er = await runWithTxLock(() => actionsGoldSell.exchangeGoldSets(keepGoldSetIds).catch(() => null), 6000);
+                if (er && er.exchanged > 0) { state.lastGoldSetAt = Date.now(); trip.notes.push(`đổi ${er.exchanged} bộ HKC (+${er.kim} KNB)`); }
+              }
+              trip.stepIdx = 2;
+              trip.doneNotes = trip.notes.join(', ');
+              return;
             }
-            if (grpsMain.length > 0 && typeof actionsGoldSell.sellSharedGoldByGroups === 'function') {
-              const gr = await runWithTxLock(() => actionsGoldSell.sellSharedGoldByGroups(grpsMain, keepGoldSetIds).catch(() => null), 5000);
-              if (gr && gr.sold > 0) { state.lastSellGoldSetsAt = Date.now(); notes.push(`bán ${gr.sold} HKC thừa`); }
+            if (stepIdx === 2) {
+              if (grpsMain.length > 0 && typeof actionsGoldSell.sellSharedGoldByGroups === 'function') {
+                if (state.txBusy || Date.now() < (state.txCooldownUntil || 0)) { setAction('Đang chờ nhịp bán HKC thừa tại Biện Kinh...'); return; }
+                const gr = await runWithTxLock(() => actionsGoldSell.sellSharedGoldByGroups(grpsMain, keepGoldSetIds).catch(() => null), 5000);
+                if (gr && gr.sold > 0) { state.lastSellGoldSetsAt = Date.now(); trip.notes.push(`bán ${gr.sold} HKC thừa`); }
+              }
+              trip.stepIdx = 3;
+              trip.doneNotes = trip.notes.join(', ');
+              return;
             }
-            if (ap.doDailyGifts) { try { await runDailyGifts(); } catch (_) {} }
-            if (ap.autoRewards) { try { state.rewardsNextAt = 0; await checkRewardsAuto(); } catch (_) {} }
-            trip.doneNotes = notes.join(', ');
-            return;
+            if (stepIdx === 3) {
+              if (ap.doDailyGifts) { try { await runDailyGifts(); } catch (_) {} }
+              if (ap.autoRewards) { try { state.rewardsNextAt = 0; await checkRewardsAuto(); } catch (_) {} }
+              trip.stepIdx = 4;
+              trip.doneSteps = true;
+              trip.doneNotes = trip.notes.join(', ');
+              return;
+            }
           }
           if (typeof actionsGoldSell.hasTownPending === 'function' && actionsGoldSell.hasTownPending() && now - trip.readyAt < 1800) {
             setAction('Đang xử lý cất ngựa / ghép đồ tại Biện Kinh...');
@@ -1901,12 +1933,12 @@
           return;
         }
       }
-      if (isTownOnlyBlk() && !overlayBusy && !isGameTxBusy() && !live?.dead && (live?.tpCd || 0) <= 0 && !live?.inDg && !live?.inSat && !live?.inBattlefield && !live?.inWorldBossArena) {
-        const invNearFull = Boolean((ap.autoSellTown && invCntNow >= 45) || (invMaxNow > 0 && invCntNow >= invMaxNow - 3));
+      if (isTownOnlyBlk() && !overlayBusy && !isGameTxBusy() && !live?.dead && (live?.tpCd || 0) <= 0 && !live?.inDg && !live?.inSat && !live?.inBattlefield && !live?.inWorldBossArena && !live?.inVa) {
+        const invNearFull = Boolean(ap.autoSellTown && (invCntNow >= 45 || (invMaxNow > 0 && invCntNow >= invMaxNow - 3)));
         const towerSafe = !live?.inTower || (invNearFull && !((typeof live.towerEnemyHpPct === 'number') && live.towerEnemyHpPct >= 1 && live.towerEnemyHpPct <= 85));
         const startTrip = (rs) => {
           const retMode = live?.inTower ? 'tower' : (currentMode === 'quest' ? 'quest' : 'farm');
-          state.townTrip = { active: true, returnMode: retMode, reason: rs, startedAt: now, readyAt: 0, doneSteps: false, lastActionAt: now };
+          state.townTrip = { active: true, returnMode: retMode, reason: rs, startedAt: now, readyAt: 0, doneSteps: false, stepIdx: 0, notes: [], leaving: false, lastActionAt: now };
           state.lastTownFullTripAt = now;
           if (live?.inTower && typeof actionsGoldSell.exitTowerForWb === 'function') try { actionsGoldSell.exitTowerForWb(); } catch (_) {}
           else if (typeof actionsGoldSell.goTown === 'function') try { actionsGoldSell.goTown(); } catch (_) {}
@@ -2705,6 +2737,12 @@
     if (nowWall < state.rewardsNextAt) return;
     const bridge = window.__VLM_EXTRAS__;
     if (!bridge || typeof bridge.getRewardInfo !== 'function') return;
+    const gaRw = window.__VLM_GAME_ACTIONS__;
+    if (gaRw && typeof gaRw.isTownOnlyActive === 'function' && gaRw.isTownOnlyActive() &&
+        typeof gaRw.isTownReady === 'function' && !gaRw.isTownReady()) {
+      state.rewardsNextAt = nowWall + 60000;
+      return;
+    }
     if (typeof bridge.inCombatInstance === 'function' && bridge.inCombatInstance()) {
       state.rewardsNextAt = nowWall + 30000;
       return;

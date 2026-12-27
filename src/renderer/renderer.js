@@ -1185,7 +1185,7 @@
       el.checked = selGoldSets.has(el.value);
     });
     const exOnEl = document.getElementById('apAutoExchangeGoldSets');
-    if (exOnEl) exOnEl.checked = ap.autoExchangeGoldSets !== false;
+    if (exOnEl) exOnEl.checked = ap.autoExchangeGoldSets === true;
     const selExGoldSets = new Set(Array.isArray(ap.exchangeGoldSets) ? ap.exchangeGoldSets : ['kim_phong', 'thien_hoang', 'dinh_quoc']);
     document.querySelectorAll('.ap-exchange-gold-set').forEach((el) => {
       el.checked = selExGoldSets.has(el.value);

@@ -184,7 +184,7 @@
       autoBuyKnbQty: 0,          // Tự đổi KNB/ngày bằng Bạc (100k/KNB, 0 = tắt)
       doWorldBossHk: true,       // Ưu tiên Boss Hoàng Kim Thế Giới (12h & 22h)
       sellSharedGoldSets: [],    // Danh sách ID bộ Hoàng Kim chung cần tự bán
-      autoExchangeGoldSets: true, // Tự gom & đổi đủ bộ tại Hoàng Kim Thu Hồi Sứ lấy KNB qua Thư
+      autoExchangeGoldSets: false, // Tự gom & đổi đủ bộ tại Hoàng Kim Thu Hồi Sứ lấy KNB qua Thư
       exchangeGoldSets: ['kim_phong', 'thien_hoang', 'dinh_quoc'] // Mặc định giữ & đổi 3 bộ thường
     };
   }
