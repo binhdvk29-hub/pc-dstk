@@ -1035,27 +1035,41 @@ window.__VLM_GAME_ACTIONS__ = {
   hasTownPending: function () {
     return Boolean(typeof localTownPending !== "undefined" && localTownPending);
   },
-  goTown: function () {
+  goTown: function (opts) {
     if (typeof o === "undefined" || !o || !o.fac || typeof nc !== "function") return { ok: false, reason: "no_fn" };
     if (typeof l === "undefined" || !l) return { ok: false, reason: "no_state" };
     if (l.town) return { ok: true, already: true, ready: this.isTownReady() };
-    if (l.deadT > 0 || l.trongThuong || (l.tpCd || 0) > 0) return { ok: false, reason: "cooldown_or_dead" };
+    if (l.deadT > 0 || l.trongThuong) return { ok: false, reason: "cooldown_or_dead" };
+    const allowExit = !opts || opts.allowExitTower !== false;
     const inVaNow = Boolean((typeof vuotAi !== "undefined" && vuotAi && typeof vuotAi.room === "function" && (() => { const r = vuotAi.room(); return r && (r.state === "active" || r.status === "active" || r.startedAt || r.inBattle); })()) || (typeof worldBossNativeClient !== "undefined" && worldBossNativeClient && typeof worldBossNativeClient.battle === "function" && (() => { const b = worldBossNativeClient.battle(); return b && (b.mode === "vuot-ai" || b.kind === "vuot-ai" || b.vuotAi); })()));
-    if (l.dg || l.tower || l.sat || l.battlefield || l.__vlmVaState || inVaNow) return { ok: false, reason: "in_combat_instance" };
+    if (l.battlefield || l.__vlmVaState || inVaNow || (l.dg && l.dg.kind === "wb")) return { ok: false, reason: "in_combat_instance" };
+    if (l.tower) {
+      if (!allowExit || typeof Cs !== "function") return { ok: false, reason: "in_combat_instance" };
+      try { Cs(false); } catch (_) {}
+    }
+    if (l.dg && l.dg.kind !== "wb") {
+      if (!allowExit || typeof Qt !== "function") return { ok: false, reason: "in_combat_instance" };
+      try { Qt(); } catch (_) {}
+    }
+    if ((l.tpCd || 0) > 0) return { ok: false, reason: "cooldown_or_dead" };
     try { nc(true); return { ok: true, going: true }; } catch (err) { return { ok: false, reason: String(err && err.message ? err.message : err) }; }
   },
-  ensureInTownReady: async function (maxWaitMs) {
+  ensureInTownReady: async function (maxWaitMs, opts) {
     if (!this.isTownOnlyActive() || this.isTownReady()) return { ok: true, ready: true };
     const inVaNow = Boolean((typeof vuotAi !== "undefined" && vuotAi && typeof vuotAi.room === "function" && (() => { const r = vuotAi.room(); return r && (r.state === "active" || r.status === "active" || r.startedAt || r.inBattle); })()) || (typeof worldBossNativeClient !== "undefined" && worldBossNativeClient && typeof worldBossNativeClient.battle === "function" && (() => { const b = worldBossNativeClient.battle(); return b && (b.mode === "vuot-ai" || b.kind === "vuot-ai" || b.vuotAi); })()));
-    if (typeof l !== "undefined" && l && (l.dg || l.tower || l.sat || l.battlefield || l.__vlmVaState || inVaNow || l.deadT > 0 || l.trongThuong)) {
+    if (typeof l !== "undefined" && l && (l.battlefield || l.__vlmVaState || inVaNow || (l.dg && l.dg.kind === "wb") || l.deadT > 0 || l.trongThuong)) {
       return { ok: false, reason: "in_combat_instance" };
     }
-    const g = this.goTown();
+    const cdDeadline = Date.now() + 5500;
+    while (typeof l !== "undefined" && l && !l.town && (l.tpCd || 0) > 0 && Date.now() < cdDeadline) {
+      await new Promise(function (resolve) { setTimeout(resolve, 250); });
+    }
+    const g = this.goTown(opts);
     if (!g || !g.ok) return { ok: false, reason: (g && g.reason) || "go_town_failed" };
-    const deadline = Date.now() + Math.max(1000, Number(maxWaitMs) || 9500);
+    const deadline = Date.now() + Math.max(1000, Number(maxWaitMs) || 12000);
     while (Date.now() < deadline) {
       if (this.isTownReady()) return { ok: true, ready: true };
-      await new Promise(function (resolve) { setTimeout(resolve, 400); });
+      await new Promise(function (resolve) { setTimeout(resolve, 350); });
     }
     return this.isTownReady() ? { ok: true, ready: true } : { ok: false, reason: "need_town" };
   },
@@ -2457,23 +2471,44 @@ var __vlmRestoreScrolls = function (saved) {
       return {inVa:inVa,stage:stage,mode:mode,hp:hp,maxHp:maxHp};
     }catch{return {inVa:false,stage:0,mode:"",hp:0,maxHp:0};}
   }
+  function isLowVaSkill(id){
+    if(id==="basic")return true;
+    var n=Number(id);if(!isFinite(n)||n<=0)return false;
+    if(n===153||n===155||n===158||n===164||n===63)return true;
+    var m=(typeof T!=="undefined"&&T)?T[n]:null;
+    var rq=Number((m&&m.req)||0)||0;
+    return rq>0&&rq<=35;
+  }
   function restoreVa(unlockFb){
     window.__VLM_VA_BLOCK_COMPANION__=false;
     if(typeof o==="undefined"||!o)return false;
+    var jr=window.__VLM_VA_JUST_RESTORED__;
     var st=(typeof l!=="undefined"&&l&&l.__vlmVaState)?l.__vlmVaState:readVaOrig();
     if(st){
       var changed=false;
       if(o.auraOff&&st.savedAuraOff){for(var k in st.savedAuraOff)o.auraOff[k]=st.savedAuraOff[k];changed=true;}
-      if(st.reflectSwitched){o.main=st.origMain;o.mainLock=st.origMainLock;o.rot=st.origRot;changed=true;}
+      if(st.reflectSwitched){
+        var rMain=st.origMain,rLock=st.origMainLock;
+        if(isLowVaSkill(rMain)){var bh=findBestHigh();if(bh>0){rMain=bh;rLock=false;}}
+        o.main=rMain;o.mainLock=rLock;o.rot=st.origRot;
+        window.__VLM_VA_JUST_RESTORED__={until:Date.now()+15000,main:rMain,mainLock:rLock,rot:st.origRot};
+        changed=true;
+      }
       if(typeof l!=="undefined"&&l)l.__vlmVaState=null;
       clearVaOrig();
       if(changed)commitUi();
       return changed;
     }
+    if(jr&&Date.now()<jr.until&&jr.main!=null&&o.main!==jr.main){
+      o.main=jr.main;o.mainLock=jr.mainLock;o.rot=jr.rot;
+      commitUi();
+      return true;
+    }
+    if(jr&&Date.now()>=jr.until)window.__VLM_VA_JUST_RESTORED__=null;
     if(unlockFb){
       var healed=false;
       var curId=o.main==="basic"?"basic":Number(o.main);
-      if(curId==="basic"||((curId===153||curId===155||curId===63)&&o.sk&&(o.sk[curId]|0)<=2)){
+      if(curId==="basic"||(o.mainLock===true&&isLowVaSkill(curId))){
         var best=findBestHigh();if(best>0&&curId!==best){o.main=best;o.mainLock=false;healed=true;}
       }
       if((o.fac==="wudu"||o.fac===3)&&o.sk&&(o.sk[69]|0)>0&&o.auraOff&&o.auraOff[69]===true){o.auraOff[69]=false;healed=true;}
@@ -2482,6 +2517,61 @@ var __vlmRestoreScrolls = function (saved) {
     }
     return false;
   }
+  window.__VLM_TOWN_RUNNER__=window.__VLM_TOWN_RUNNER__||{
+    depth:0,
+    snapshotPrev:function(){
+      var inTown=Boolean(typeof l!=="undefined"&&l&&l.town);
+      var prevMode=(typeof l!=="undefined"&&l&&l.tower)?"tower":((typeof o!=="undefined"&&o&&o.mode==="quest")?"quest":"farm");
+      return {wasInTown:inTown,prevMode:prevMode};
+    },
+    confirmReturn:async function(prevMode,maxAttempts){
+      var attempts=Math.max(1,Number(maxAttempts)||5);
+      var targetMode=prevMode||"farm";
+      var ga=window.__VLM_GAME_ACTIONS__;
+      var capped=Boolean(window.__VLM_TOWER_DAILY_CAPPED__);
+      for(var i=0;i<attempts;i++){
+        var m=getVaMeta();
+        if(m&&m.inVa)return {ok:true,returned:false,reason:"va_active",mode:targetMode};
+        if(typeof l==="undefined"||!l)return {ok:false,returned:false,reason:"no_state",mode:targetMode};
+        if(!l.town){
+          if(targetMode==="tower"&&!capped&&!l.tower&&typeof rg==="function")try{rg("tower");}catch(e){}
+          return {ok:true,returned:true,mode:l.tower?"tower":((typeof o!=="undefined"&&o&&o.mode)||targetMode)};
+        }
+        var busy=Boolean((typeof localRewardBusy!=="undefined"&&localRewardBusy)||(typeof localRewardPending==="function"&&localRewardPending())||(window.localGameStorage&&window.localGameStorage.frozen));
+        if(!busy&&(l.tpCd||0)<=0){
+          if(targetMode==="tower"&&!capped&&typeof rg==="function")try{rg("tower");}catch(e){}
+          else{
+            if(targetMode==="quest"&&typeof o!=="undefined"&&o)o.mode="quest";
+            if(ga&&typeof ga.leaveTown==="function")try{ga.leaveTown();}catch(e){}
+            else if(typeof en==="function")try{en();}catch(e){}
+          }
+        }
+        await new Promise(function(r){setTimeout(r,450);});
+      }
+      var leftNow=Boolean(typeof l!=="undefined"&&l&&!l.town);
+      return {ok:leftNow,returned:leftNow,reason:leftNow?"":"still_in_town",mode:targetMode};
+    },
+    run:async function(fn,opts){
+      var keepInTown=Boolean(opts&&opts.keepInTown);
+      var maxWaitMs=Number(opts&&opts.maxWaitMs)||12000;
+      var isOuter=this.depth===0;
+      var prev=isOuter?this.snapshotPrev():null;
+      this.depth++;
+      try{
+        var ga=window.__VLM_GAME_ACTIONS__;
+        if(ga&&typeof ga.isTownOnlyActive==="function"&&ga.isTownOnlyActive()&&!ga.isTownReady()){
+          var tw=await ga.ensureInTownReady(maxWaitMs,opts);
+          if(!tw||!tw.ok)return {ok:false,reason:(tw&&tw.reason)||"need_town"};
+        }
+        return await fn();
+      }finally{
+        this.depth=Math.max(0,this.depth-1);
+        if(isOuter&&!keepInTown&&prev&&!prev.wasInTown){
+          try{await this.confirmReturn(prev.prevMode,5);}catch(e){}
+        }
+      }
+    }
+  };
   window.__VLM_VA_ASSIST__={restore:restoreVa,pickPlan:pickPlan};
   setInterval(function(){
     try{
@@ -2512,7 +2602,7 @@ var __vlmRestoreScrolls = function (saved) {
       var st=l.__vlmVaState;
       if(!st){
         var curMainRaw=o.main==="basic"?"basic":Number(o.main);
-        var isFb=curMainRaw==="basic"||curMainRaw===153||curMainRaw===155||curMainRaw===63;
+        var isFb=isLowVaSkill(curMainRaw);
         var bestHigh=isFb?findBestHigh():0;
         st={origMain:bestHigh>0?bestHigh:o.main,origMainLock:bestHigh>0?false:o.mainLock,origRot:o.rot,savedAuraOff:null,reflectSwitched:false,plan:null,lastHitT:0,vaHold:false,vaHoldSince:0};
         l.__vlmVaState=st;

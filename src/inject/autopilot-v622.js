@@ -1843,6 +1843,12 @@
         const trip = state.townTrip;
         const finishTrip = async (noteTxt) => {
           const retMode = trip.returnMode || 'farm';
+          if (window.__VLM_TOWN_RUNNER__ && typeof window.__VLM_TOWN_RUNNER__.confirmReturn === 'function') {
+            state.townTrip = null;
+            state.enteredTownAt = 0;
+            try { await window.__VLM_TOWN_RUNNER__.confirmReturn(retMode, 5); } catch (_) {}
+            return;
+          }
           let ltRes = null;
           try { if (typeof actionsGoldSell.leaveTown === 'function') ltRes = actionsGoldSell.leaveTown(); } catch (_) {}
           if (ltRes && !ltRes.ok && ltRes.reason === 'cooldown_or_dead' && now - trip.startedAt < 40000) {
