@@ -90,6 +90,7 @@
     worldBossPrevMode: null,
     worldBossActiveEventId: '',
     worldBossDoneEventId: '',
+    lastWbJoinTryAt: 0,
     rewardsBusy: false,
     rewardsNextAt: 0,
     questExtraKey: '',
@@ -1758,6 +1759,25 @@
           state.worldBossSchedNextAt = now + (hasWbNotice ? 60000 : 300000);
         }
 
+        const wbPrevKey = 'vlm_wb_prev_mode:' + String(save?.characterId || save?.name || 'default');
+        const readWbPrev = () => {
+          try { return sessionStorage.getItem(wbPrevKey) || ''; } catch (_) { return ''; }
+        };
+        const writeWbPrev = (m) => {
+          try {
+            if (m) sessionStorage.setItem(wbPrevKey, String(m));
+            else sessionStorage.removeItem(wbPrevKey);
+          } catch (_) {}
+        };
+        if (inActiveBoss && !state.worldBossPrevMode) {
+          const savedPrev = readWbPrev();
+          if (savedPrev && ['farm', 'tower', 'quest'].includes(savedPrev)) {
+            state.worldBossPrevMode = savedPrev;
+          }
+        }
+        if (inActiveBoss && (currentMode === 'tower' || live?.mode === 'tower') && typeof wbBridge.disarmTowerMode === 'function') {
+          wbBridge.disarmTowerMode();
+        }
         if (shouldPollWb) {
           state.worldBossNextAt = now + (inActiveBoss ? 3000 : (nearStart ? 5000 : 15000));
           const wbSt = await wbBridge.getStatus().catch(() => null);
@@ -1771,10 +1791,16 @@
             if (wbSt.enabled && wbSt.live && !alreadyDone) {
               if (!state.worldBossPrevMode && ['farm', 'tower', 'quest'].includes(currentMode)) {
                 state.worldBossPrevMode = currentMode;
+                writeWbPrev(currentMode);
+              }
+              if ((currentMode === 'tower' || live?.mode === 'tower') && typeof wbBridge.disarmTowerMode === 'function') {
+                wbBridge.disarmTowerMode();
               }
               state.worldBossActiveEventId = evId || state.worldBossActiveEventId || 'active';
               resetAntiLagTracker();
-              if (!wbSt.participating && !wbSt.inArena && !overlayBusy && typeof wbBridge.openAndJoin === 'function') {
+              if ((!wbSt.participating || !wbSt.inArena) && !overlayBusy &&
+                  (now - (state.lastWbJoinTryAt || 0) >= 5000) && typeof wbBridge.openAndJoin === 'function') {
+                state.lastWbJoinTryAt = now;
                 await withStealth(() => wbBridge.openAndJoin());
               }
               state.worldBossNextAt = now + 3000;
@@ -1796,17 +1822,26 @@
               await sleep(250);
               if (!live.dead && !overlayBusy) {
                 const afterLoc = wbBridge.getLocalState ? wbBridge.getLocalState() : { inTown: Boolean(wbSt.inTown || live.town) };
-                const prevM = state.worldBossPrevMode;
+                const prevM = state.worldBossPrevMode || readWbPrev();
                 state.worldBossPrevMode = null;
+                writeWbPrev('');
                 state.lastMapCheckAt = 0;
                 if (prevM && ['farm', 'tower', 'quest'].includes(prevM)) {
+                  const towerCapBlocked = Boolean(
+                    prevM === 'tower' && ap.towerAfterLimitMode !== 'keep' && (
+                      live?.towerDailyCapped === true ||
+                      (Number(ap.towerDailyLimit) > 0 && (Number(live?.towerToday) || 0) >= Number(ap.towerDailyLimit)) ||
+                      (ap.towerAntiStuck && state.towerStuckUntil > now)
+                    )
+                  );
+                  const targetPrev = towerCapBlocked ? 'farm' : prevM;
                   const backBtn = document.getElementById('bBack');
-                  if (prevM === 'farm' && afterLoc.inTown && backBtn && isVisible(backBtn)) {
+                  if (targetPrev === 'farm' && afterLoc.inTown && backBtn && isVisible(backBtn)) {
                     safeClick(backBtn);
-                  } else if (currentMode !== prevM || afterLoc.inTown) {
-                    await withStealth(() => switchMode(prevM));
+                  } else if (currentMode !== targetPrev || afterLoc.inTown) {
+                    await withStealth(() => switchMode(targetPrev));
                   }
-                  setAction('Boss HK đã hạ — trở lại hoạt động trước đó');
+                  setAction(towerCapBlocked ? 'Boss HK đã hạ — đủ tháp/nghỉ tháp, về Luyện Công' : 'Boss HK đã hạ — trở lại hoạt động trước đó');
                   state.worldBossNextAt = now + 5000;
                   return;
                 }

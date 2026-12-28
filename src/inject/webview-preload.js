@@ -1177,6 +1177,7 @@ window.__VLM_GAME_ACTIONS__ = {
       if (!enabledKeys.length) return false;
       const rej = window.__VLM_GOLD_SET_REJECTED__ instanceof Set ? window.__VLM_GOLD_SET_REJECTED__ : null;
       const failCd = window.__VLM_GOLD_SET_FAIL_CD__ || null;
+      const needEqId = typeof localEquipmentAuthority === "function" && localEquipmentAuthority();
       const nowCd = Date.now();
       for (const set of GOLD_SET_EXCHANGE) {
         if (!enabledKeys.includes(set.key)) continue;
@@ -1188,6 +1189,7 @@ window.__VLM_GAME_ACTIONS__ = {
           const found = o.inv.find(function (it) {
             if (!it || goldSetOf(it) !== set || it.n !== piece.n) return false;
             if (typeof goldSetRefusal === "function" && goldSetRefusal(it)) return false;
+            if (needEqId && !it.equipmentId) return false;
             const eid = String(it.equipmentId || it.uid || "");
             return !(rej && eid && rej.has(eid));
           });
@@ -1339,69 +1341,79 @@ window.__VLM_GAME_ACTIONS__ = {
     const dayNow = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
     const slotNow = typeof m0 === "undefined" ? "" : String(m0);
     const failCd = (window.__VLM_GOLD_SET_FAIL_CD__ = window.__VLM_GOLD_SET_FAIL_CD__ || {});
-    const nowEx = Date.now();
+    const needEqId = typeof localEquipmentAuthority === "function" && localEquipmentAuthority();
     for (const set of GOLD_SET_EXCHANGE) {
       if (exchanged >= 2 || used >= daily) break;
       if (!enabledKeys.includes(set.key)) continue;
       const pieces = goldSetPieces(set);
       if (!pieces.length) continue;
-      const picked = [];
-      let complete = true;
-      for (const piece of pieces) {
-        const found = o.inv.find(function (it) {
-          if (!it || goldSetOf(it) !== set || it.n !== piece.n) return false;
-          if (it.lock || (Number(it.enh) || 0) > 0) return false;
-          if (typeof goldSetRefusal === "function" && goldSetRefusal(it)) return false;
-          const eid = String(it.equipmentId || it.uid || "");
-          if (eid && rej.has(eid)) return false;
-          return true;
-        });
-        if (!found) { complete = false; break; }
-        picked.push(found);
-      }
-      if (!complete) continue;
-      const chk = goldSetCheck(picked);
-      if (!chk || chk.error) continue;
-      const ids = picked.map(function (it) { return it.equipmentId; });
-      const cdKey = set.key + ":" + ids.join(",");
-      if ((failCd[cdKey] || 0) > nowEx) continue;
-      try {
-        if (typeof localRewardAction === "function") localRewardAction.lastError = "";
-        const res = await localEquipmentCommand("gold-set-exchange", [ids], function () {
-          const r = typeof goldSetExchange === "function" ? goldSetExchange(picked) : { ok: false, msg: "no_fn" };
-          if (r && r.ok) o.knb = (o.knb || 0) + (Number(r.kim) || set.kim || 0);
-          return r;
-        });
-        if (res && res.ok) {
-          exchanged++;
-          totalKim += Number(res.kim) || set.kim || 0;
-          used++;
-          doneSets.push(set.n);
-          delete failCd[cdKey];
-          window.__VLM_GOLD_SET_QUOTA__ = { used: used, daily: daily, day: dayNow, slot: slotNow, at: Date.now() };
-        } else {
-          const msg = String((res && (res.msg || res.error)) || (typeof localRewardAction === "function" && localRewardAction.lastError) || "");
+      const skipIds = new Set();
+      while (exchanged < 2 && used < daily) {
+        const nowEx = Date.now();
+        const picked = [];
+        let complete = true;
+        for (const piece of pieces) {
+          const found = o.inv.find(function (it) {
+            if (!it || goldSetOf(it) !== set || it.n !== piece.n) return false;
+            if (it.lock || (Number(it.enh) || 0) > 0) return false;
+            if (typeof goldSetRefusal === "function" && goldSetRefusal(it)) return false;
+            if (needEqId && !it.equipmentId) return false;
+            const eid = String(it.equipmentId || it.uid || "");
+            if (eid && (rej.has(eid) || skipIds.has(eid))) return false;
+            return true;
+          });
+          if (!found) { complete = false; break; }
+          picked.push(found);
+        }
+        if (!complete) break;
+        const chk = goldSetCheck(picked);
+        if (!chk || chk.error) break;
+        const ids = picked.map(function (it) { return it.equipmentId; });
+        const cdKey = set.key + ":" + ids.join(",");
+        if ((failCd[cdKey] || 0) > nowEx) {
+          for (const it of picked) {
+            const eid = String(it.equipmentId || it.uid || "");
+            if (eid) skipIds.add(eid);
+          }
+          continue;
+        }
+        try {
+          if (typeof localRewardAction === "function") localRewardAction.lastError = "";
+          const res = await localEquipmentCommand("gold-set-exchange", [ids], function () {
+            const r = typeof goldSetExchange === "function" ? goldSetExchange(picked) : { ok: false, msg: "no_fn" };
+            if (r && r.ok) o.knb = (o.knb || 0) + (Number(r.kim) || set.kim || 0);
+            return r;
+          });
+          if (res && res.ok) {
+            exchanged++;
+            totalKim += Number(res.kim) || set.kim || 0;
+            used++;
+            doneSets.push(set.n);
+            delete failCd[cdKey];
+            window.__VLM_GOLD_SET_QUOTA__ = { used: used, daily: daily, day: dayNow, slot: slotNow, at: Date.now() };
+            if (exchanged < 2 && used < daily) await new Promise(function (r) { setTimeout(r, 350); });
+          } else {
+            const msg = String((res && (res.msg || res.error)) || (typeof localRewardAction === "function" && localRewardAction.lastError) || "");
+            errors.push(set.n + ": " + msg);
+            if (/tối đa|giới hạn|10 bộ|hôm nay/i.test(msg)) {
+              used = daily;
+              window.__VLM_GOLD_SET_QUOTA__ = { used: daily, daily: daily, day: dayNow, slot: slotNow, at: Date.now() };
+            } else if (/giftcode|gm|quà|không nhận|không hợp lệ/i.test(msg)) {
+              // Do NOT add all picked pieces to rej (avoid selling clean pieces); cool down this exact combo for 15 min
+              failCd[cdKey] = Date.now() + 900000;
+            }
+            break;
+          }
+        } catch (err) {
+          const msg = String((err && err.message) || err);
           errors.push(set.n + ": " + msg);
           if (/tối đa|giới hạn|10 bộ|hôm nay/i.test(msg)) {
             used = daily;
             window.__VLM_GOLD_SET_QUOTA__ = { used: daily, daily: daily, day: dayNow, slot: slotNow, at: Date.now() };
-            break;
-          }
-          if (/giftcode|gm|quà|không nhận|không hợp lệ/i.test(msg)) {
-            // Do NOT add all picked pieces to rej (avoid selling clean pieces); cool down this exact combo for 15 min
+          } else if (/giftcode|gm|quà|không nhận|không hợp lệ/i.test(msg)) {
             failCd[cdKey] = Date.now() + 900000;
           }
-        }
-      } catch (err) {
-        const msg = String((err && err.message) || err);
-        errors.push(set.n + ": " + msg);
-        if (/tối đa|giới hạn|10 bộ|hôm nay/i.test(msg)) {
-          used = daily;
-          window.__VLM_GOLD_SET_QUOTA__ = { used: daily, daily: daily, day: dayNow, slot: slotNow, at: Date.now() };
           break;
-        }
-        if (/giftcode|gm|quà|không nhận|không hợp lệ/i.test(msg)) {
-          failCd[cdKey] = Date.now() + 900000;
         }
       }
     }
@@ -1786,11 +1798,19 @@ window.__VLM_WORLD_BOSS__ = {
       return { ok: false, reason: String(err && err.message ? err.message : err) };
     }
   },
+  disarmTowerMode: function () {
+    if (typeof o !== "undefined" && o && o.mode === "tower") {
+      o.mode = "farm";
+      return true;
+    }
+    return false;
+  },
   leaveInstanceIfNeeded: async function () {
     if (typeof l === "undefined" || !l) return false;
     let exited = false;
     try {
       if (l.tower && typeof Cs === "function") { await Promise.race([Promise.resolve(Cs(false)), new Promise((r) => setTimeout(r, 4000))]); exited = true; }
+      if (typeof o !== "undefined" && o && o.mode === "tower") { o.mode = "farm"; }
       if (l.dg && typeof Qt === "function") { await Promise.race([Promise.resolve(Qt()), new Promise((r) => setTimeout(r, 4000))]); exited = true; }
       if (l.sat) {
         if (typeof localEquipmentSourceActive === "function" && localEquipmentSourceActive() && typeof localEquipmentSourceCommand === "function") {
@@ -2476,6 +2496,20 @@ var __vlmRestoreScrolls = function (saved) {
     '    try { window.__VLM_TOWER_DAILY_CAPPED__ = { count: outcome.towerDailyCapped, day: new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10), at: Date.now() }; } catch {}';
   if (patched.includes(towerCapAnchor)) {
     patched = patched.replace(towerCapAnchor, () => towerCapRepl);
+  }
+
+  // Hook C0: Block tower pilot ph(A) and direct tower entry A2() while inside World Boss HK or Vượt Ải
+  const wbTowerGuard =
+    'if ((typeof worldBossNativeClient !== "undefined" && worldBossNativeClient && typeof worldBossNativeClient.active === "function" && worldBossNativeClient.active()) ||\n' +
+    '    document.querySelector(".world-boss-native-hud") || document.querySelector(".world-boss-world") ||\n' +
+    '    (typeof vuotAi !== "undefined" && vuotAi && typeof vuotAi.room === "function" && (function(){ var r = vuotAi.room(); return r && r.phase === "active"; })())) return;\n';
+  const phAnchor = 'var ph = function (A) {\n  if (\n    !(o.mode !== "tower" || !o.fac || l.tower || l.dg || l.deadT > 0 || l.sat) &&';
+  if (patched.includes(phAnchor)) {
+    patched = patched.replace(phAnchor, () => 'var ph = function (A) {\n  ' + wbTowerGuard + '  if (\n    !(o.mode !== "tower" || !o.fac || l.tower || l.dg || l.deadT > 0 || l.sat) &&');
+  }
+  const a2Anchor = 'A2 = function () {\n  if (l.dg) {';
+  if (patched.includes(a2Anchor)) {
+    patched = patched.replace(a2Anchor, () => 'A2 = function () {\n  ' + wbTowerGuard + '  if (l.dg) {');
   }
 
   // Hook C: Hỗ trợ Vượt Ải (Ải 27 chống phản dame, tự đổi chiêu 1x/3x/auto, tự phục hồi khi sang Ải 28+ / rời VA)
