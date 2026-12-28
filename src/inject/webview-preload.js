@@ -912,6 +912,11 @@ window.__VLM_GAME_STATE__ = {
       wbCanChallenge: wbCanChallenge,
       invCount: invCount,
       invMax: invMax,
+      qua: safe(function () {
+        if (typeof yh !== "function") return null;
+        const y = yh();
+        return { login: y.login | 0, lvms: y.lvms | 0, chest: y.chest | 0 };
+      }, null),
       characterId: String(o.characterId || ""),
       towerBest: safe(function () {
         const p = typeof Q === "function" ? Q() : null;
