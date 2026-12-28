@@ -858,6 +858,10 @@
       if (window.localGameStorage && window.localGameStorage.frozen) return true;
       if (typeof localEquipmentJobs !== 'undefined' && localEquipmentJobs && localEquipmentJobs.size > 0) return true;
       if (typeof localProgressionPointsQueue !== 'undefined' && localProgressionPointsQueue?.entries?.length > 0) return true;
+      const lv = window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function'
+        ? window.__VLM_GAME_STATE__.getLive()
+        : null;
+      if (lv && (lv.rewardBusy || lv.pendingTx || lv.storageFrozen || lv.jobsBusy)) return true;
     } catch (_) {
       return true;
     }
@@ -1924,14 +1928,16 @@
               setAction(`Quay lại ${retMode === 'tower' ? 'Leo Tháp' : (retMode === 'quest' ? 'Dã Tẩu' : 'Luyện Công')}${noteTxt ? ` (${noteTxt})` : ''}`);
               return;
             }
-            if (Date.now() - trip.leavingSince < 40000) {
-              trip.leaving = true;
-              setAction('Đang chờ rời Biện Kinh để quay lại hoạt động...');
+            if (!(cr && cr.reason === 'no_state')) {
+              if (Date.now() - trip.leavingSince < 40000) {
+                trip.leaving = true;
+                setAction('Đang chờ rời Biện Kinh để quay lại hoạt động...');
+                return;
+              }
+              state.townTrip = null;
+              state.enteredTownAt = 0;
               return;
             }
-            state.townTrip = null;
-            state.enteredTownAt = 0;
-            return;
           }
           let ltRes = null;
           try { if (typeof actionsGoldSell.leaveTown === 'function') ltRes = actionsGoldSell.leaveTown(); } catch (_) {}
@@ -2044,7 +2050,7 @@
         }
       }
       if (isTownOnlyBlk() && !live?.town && !overlayBusy && !isGameTxBusy() && !live?.dead && (live?.tpCd || 0) <= 0 && !live?.inDg && !live?.inSat && !live?.inBattlefield && !live?.inWorldBossArena && !live?.inVa) {
-        const invNearFull = Boolean(ap.autoSellTown && (invCntNow >= 50 || (invMaxNow > 0 && invCntNow >= invMaxNow - 3)));
+        const invNearFull = Boolean(ap.autoSellTown && invMaxNow > 0 && invCntNow >= invMaxNow - 1);
         const bagZeroBackoff = Boolean(state.bagZeroSellAt && now - state.bagZeroSellAt < 10 * 60000 && invCntNow <= (state.bagZeroSellInv || 0));
         const towerSafe = !live?.inTower || (invNearFull && !((typeof live.towerEnemyHpPct === 'number') && live.towerEnemyHpPct >= 1 && live.towerEnemyHpPct <= 85));
         const startTrip = (rs, fromBagFull = false) => {
@@ -2075,6 +2081,7 @@
               startTrip(wantExSet ? 'Đổi bộ HKC' : (wantSellHkc ? 'Bán HKC thừa' : (wantGiftTown ? 'Nhận quà ngày' : 'Mở thưởng')));
               return;
             }
+            if (!state.lastTownPendTripAt) state.lastTownPendTripAt = now;
             const wantPend = typeof actionsGoldSell.hasTownPending === 'function' && actionsGoldSell.hasTownPending();
             if (wantPend && now - (state.lastTownPendTripAt || 0) >= 60 * 60000) {
               startTrip('Cất ngựa / Ghép đồ');
@@ -2097,6 +2104,16 @@
             state.stuckInTownSince = 0;
             setAction(`Tự rời Biện Kinh → ${wantRet === 'tower' ? 'Leo Tháp' : (wantRet === 'quest' ? 'Dã Tẩu' : 'Luyện Công')}`);
             return;
+          }
+          if (wr && wr.reason === 'no_state') {
+            try { if (actionsGoldSell && typeof actionsGoldSell.leaveTown === 'function') actionsGoldSell.leaveTown(); } catch (_) {}
+            try { const bkFb = document.getElementById('bBack'); if (bkFb && !bkFb.disabled) bkFb.click(); } catch (_) {}
+            const lvAfter = readLiveGameState(null);
+            if (lvAfter && !lvAfter.town) {
+              state.stuckInTownSince = 0;
+              setAction(`Tự rời Biện Kinh → ${wantRet === 'tower' ? 'Leo Tháp' : (wantRet === 'quest' ? 'Dã Tẩu' : 'Luyện Công')}`);
+              return;
+            }
           }
           // Retry after 3s instead of resetting back to full 8s
           state.stuckInTownSince = now - 5000;

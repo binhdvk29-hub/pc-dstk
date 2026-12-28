@@ -2834,7 +2834,12 @@ var __vlmRestoreScrolls = function (saved) {
   },120);
 })();
 `;
-  patched = patched + "\n" + vaAssistScript;
+  const iifeCloseIdx = patched.lastIndexOf('})();');
+  if (iifeCloseIdx >= 0) {
+    patched = patched.slice(0, iifeCloseIdx) + "\n" + vaAssistScript + "\n" + patched.slice(iifeCloseIdx);
+  } else {
+    patched = patched + "\n" + vaAssistScript;
+  }
 
   return patched;
 }
