@@ -1042,10 +1042,15 @@
     return ok;
   }
 
+  function isProtectedBattleLive(live) {
+    const st = live || (window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function' ? window.__VLM_GAME_STATE__.getLive() : null);
+    return Boolean(st && (st.inVa || st.inVuotAi || st.vaPreparing || st.inWorldBossArena));
+  }
+
   async function checkEmptyMapReload(live) {
     const townBar = document.getElementById('townBar');
     if (!isInGame() || !live || live.town || live.mode === 'town' || (townBar && isVisible(townBar)) ||
-        live.dead || live.inTransition || live.inWorldBossArena || live.inVa ||
+        live.dead || live.inTransition || live.inWorldBossArena || live.inVa || live.vaPreparing ||
         live.rewardBusy || live.pendingTx || live.storageFrozen || live.jobsBusy || live.mapAvailable === false ||
         document.body?.classList?.contains('u20win')) {
       state.emptyMapSince = 0;
@@ -1117,6 +1122,7 @@
       state.rewardRetryClicks = 0;
     }
     const elapsed = now - state.rewardBlockerSince;
+    const protectedBattle = isProtectedBattleLive(null);
 
     let cnt = 0;
     let winStart = 0;
@@ -1133,27 +1139,32 @@
     }
 
     if (cnt >= 3) {
-      const waitMs = 180000;
-      const sinceLastRel = lastRelAt ? (now - lastRelAt) : waitMs;
-      if (sinceLastRel >= waitMs && await checkServerHealthy()) {
-        clearStaleRewardPendingKeys();
-        try {
-          sessionStorage.setItem('__vlm_rw_reload_cnt', '0');
-          sessionStorage.setItem('__vlm_rw_reload_at', String(now));
-          sessionStorage.setItem('__vlm_rw_reload_win_start', String(now));
-        } catch (_) {}
-        state.rewardBlockerSince = 0;
-        state.rewardRetryClickAt = 0;
-        state.rewardRetryClicks = 0;
-        state.rewardBlockerWarn = '';
-        setAction('Tự dọn khóa giao dịch cũ & tải lại tab...');
-        try { location.reload(); } catch (_) {}
+      if (protectedBattle) {
+        state.rewardBlockerWarn = 'Đang trong VA/Boss HK — tạm hoãn reload khóa giao dịch';
+        setAction(state.rewardBlockerWarn);
+      } else {
+        const waitMs = 180000;
+        const sinceLastRel = lastRelAt ? (now - lastRelAt) : waitMs;
+        if (sinceLastRel >= waitMs && await checkServerHealthy()) {
+          clearStaleRewardPendingKeys();
+          try {
+            sessionStorage.setItem('__vlm_rw_reload_cnt', '0');
+            sessionStorage.setItem('__vlm_rw_reload_at', String(now));
+            sessionStorage.setItem('__vlm_rw_reload_win_start', String(now));
+          } catch (_) {}
+          state.rewardBlockerSince = 0;
+          state.rewardRetryClickAt = 0;
+          state.rewardRetryClicks = 0;
+          state.rewardBlockerWarn = '';
+          setAction('Tự dọn khóa giao dịch cũ & tải lại tab...');
+          try { location.reload(); } catch (_) {}
+          return true;
+        }
+        const remSec = Math.max(1, Math.ceil(Math.max(0, waitMs - sinceLastRel) / 1000));
+        state.rewardBlockerWarn = `Khóa giao dịch lặp 3 lần — tự dọn & tải lại sau ${remSec}s`;
+        setAction(state.rewardBlockerWarn);
         return true;
       }
-      const remSec = Math.max(1, Math.ceil(Math.max(0, waitMs - sinceLastRel) / 1000));
-      state.rewardBlockerWarn = `Khóa giao dịch lặp 3 lần — tự dọn & tải lại sau ${remSec}s`;
-      setAction(state.rewardBlockerWarn);
-      return true;
     }
 
     const recordReload = () => {
@@ -1170,27 +1181,32 @@
     };
 
     if (blocker.isDeadlock) {
-      const backoffMs = cnt === 0 ? 6000 : (cnt === 1 ? 15000 : 30000);
-      const sinceLastRel = lastRelAt ? (now - lastRelAt) : backoffMs;
-      if (elapsed >= backoffMs && sinceLastRel >= backoffMs) {
-        if (!(await checkServerHealthy())) {
-          state.rewardBlockerWarn = 'Máy chủ đang 502/bảo trì — giữ tab chờ kết nối lại...';
-          setAction(state.rewardBlockerWarn);
+      if (protectedBattle) {
+        state.rewardBlockerWarn = 'Đang trong VA/Boss HK — tạm hoãn reload khóa giao dịch';
+        setAction(state.rewardBlockerWarn);
+      } else {
+        const backoffMs = cnt === 0 ? 6000 : (cnt === 1 ? 15000 : 30000);
+        const sinceLastRel = lastRelAt ? (now - lastRelAt) : backoffMs;
+        if (elapsed >= backoffMs && sinceLastRel >= backoffMs) {
+          if (!(await checkServerHealthy())) {
+            state.rewardBlockerWarn = 'Máy chủ đang 502/bảo trì — giữ tab chờ kết nối lại...';
+            setAction(state.rewardBlockerWarn);
+            return true;
+          }
+          if (cnt >= 1) clearStaleRewardPendingKeys();
+          recordReload();
+          setAction('Lỗi khóa giao dịch — đang tự tải lại tab...');
+          try { location.reload(); } catch (_) {}
           return true;
         }
-        if (cnt >= 1) clearStaleRewardPendingKeys();
-        recordReload();
-        setAction('Lỗi khóa giao dịch — đang tự tải lại tab...');
-        try { location.reload(); } catch (_) {}
+        const remSec = Math.max(1, Math.ceil(Math.max(backoffMs - elapsed, lastRelAt ? Math.max(0, backoffMs - sinceLastRel) : 0) / 1000));
+        state.rewardBlockerWarn = `Khóa giao dịch — tự reload sau ${remSec}s`;
+        setAction(state.rewardBlockerWarn);
         return true;
       }
-      const remSec = Math.max(1, Math.ceil(Math.max(backoffMs - elapsed, lastRelAt ? Math.max(0, backoffMs - sinceLastRel) : 0) / 1000));
-      state.rewardBlockerWarn = `Khóa giao dịch — tự reload sau ${remSec}s`;
-      setAction(state.rewardBlockerWarn);
-      return true;
     }
 
-    if (elapsed >= 75000 && (!lastRelAt || now - lastRelAt >= 15000)) {
+    if (!protectedBattle && elapsed >= 75000 && (!lastRelAt || now - lastRelAt >= 15000)) {
       if (!(await checkServerHealthy())) {
         state.rewardBlockerWarn = 'Máy chủ đang 502/bảo trì — giữ tab chờ kết nối lại...';
         setAction(state.rewardBlockerWarn);
