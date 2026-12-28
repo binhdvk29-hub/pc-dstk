@@ -642,7 +642,8 @@ window.__VLM_GAME_BUFFS__ = {
     if (typeof o === "undefined" || !o || !o.fac || !Array.isArray(o.inv)) {
       return { ok: false, reason: "no_char" };
     }
-    if (typeof localTownOnlyEnabled === "function" && localTownOnlyEnabled() && typeof localTownReady === "function" && !localTownReady()) {
+    if (typeof localTownOnlyEnabled === "function" && localTownOnlyEnabled() && typeof localTownReady === "function" && !localTownReady() &&
+        !(typeof localTownCombatTokens !== "undefined" && localTownCombatTokens && typeof localTownCombatTokens.has === "function" && localTownCombatTokens.has(itemKey))) {
       return { ok: false, reason: "need_town" };
     }
     if ((typeof localRewardBusy !== "undefined" && localRewardBusy) ||
@@ -2684,7 +2685,7 @@ var __vlmRestoreScrolls = function (saved) {
         }
         var waitEnd=Date.now()+4000;
         while(Date.now()<waitEnd&&l.town){
-          var bWait=Boolean((typeof localRewardBusy!=="undefined"&&localRewardBusy)||(typeof localRewardPending==="function"&&localRewardPending())||(window.localGameStorage&&window.localGameStorage.frozen));
+          var bWait=Boolean((typeof localRewardBusy!=="undefined"&&localRewardBusy)||(typeof localRewardPending==="function"&&localRewardPending())||(window.localGameStorage&&window.localGameStorage.frozen)||(typeof localEquipmentJobs!=="undefined"&&localEquipmentJobs&&localEquipmentJobs.size>0));
           if(!bWait&&(l.tpCd||0)<=0)break;
           await new Promise(function(r){setTimeout(r,250);});
         }
@@ -2704,6 +2705,9 @@ var __vlmRestoreScrolls = function (saved) {
         if(!l.town){
           restoreAfterLeave();
           return {ok:true,returned:true,mode:l.tower?"tower":((typeof o!=="undefined"&&o&&o.mode)||targetMode)};
+        }
+        if(i>=1){
+          try{var bk=document.getElementById("bBack");if(bk&&!bk.disabled)bk.click();}catch(e){}
         }
         await new Promise(function(r){setTimeout(r,600);});
       }

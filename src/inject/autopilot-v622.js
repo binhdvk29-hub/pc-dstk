@@ -1903,7 +1903,13 @@
         const trip = state.townTrip;
         const finishTrip = async (noteTxt) => {
           const retMode = trip.returnMode || 'farm';
+          if (!trip.leavingSince) trip.leavingSince = Date.now();
           if (window.__VLM_TOWN_RUNNER__ && typeof window.__VLM_TOWN_RUNNER__.confirmReturn === 'function') {
+            if (isGameTxBusy() && Date.now() - trip.leavingSince < 12000) {
+              trip.leaving = true;
+              setAction('Đang chờ đồng bộ xong để rời Biện Kinh...');
+              return;
+            }
             let cr = null;
             try { cr = await window.__VLM_TOWN_RUNNER__.confirmReturn(retMode, 6); } catch (_) {}
             if (cr && cr.returned) {
@@ -1913,7 +1919,7 @@
               setAction(`Quay lại ${retMode === 'tower' ? 'Leo Tháp' : (retMode === 'quest' ? 'Dã Tẩu' : 'Luyện Công')}${noteTxt ? ` (${noteTxt})` : ''}`);
               return;
             }
-            if (Date.now() - trip.startedAt < 45000) {
+            if (Date.now() - trip.leavingSince < 40000) {
               trip.leaving = true;
               setAction('Đang chờ rời Biện Kinh để quay lại hoạt động...');
               return;
@@ -1924,7 +1930,7 @@
           }
           let ltRes = null;
           try { if (typeof actionsGoldSell.leaveTown === 'function') ltRes = actionsGoldSell.leaveTown(); } catch (_) {}
-          if (ltRes && !ltRes.ok && ltRes.reason === 'cooldown_or_dead' && now - trip.startedAt < 40000) {
+          if (ltRes && !ltRes.ok && ltRes.reason === 'cooldown_or_dead' && Date.now() - trip.leavingSince < 40000) {
             trip.leaving = true;
             setAction('Đang chờ hồi dịch chuyển rời Biện Kinh...');
             return;
@@ -2015,7 +2021,7 @@
           return;
         }
       }
-      if (isTownOnlyBlk() && !overlayBusy && !isGameTxBusy() && !live?.dead && (live?.tpCd || 0) <= 0 && !live?.inDg && !live?.inSat && !live?.inBattlefield && !live?.inWorldBossArena && !live?.inVa) {
+      if (isTownOnlyBlk() && !live?.town && !overlayBusy && !isGameTxBusy() && !live?.dead && (live?.tpCd || 0) <= 0 && !live?.inDg && !live?.inSat && !live?.inBattlefield && !live?.inWorldBossArena && !live?.inVa) {
         const invNearFull = Boolean(ap.autoSellTown && (invCntNow >= 45 || (invMaxNow > 0 && invCntNow >= invMaxNow - 3)));
         const towerSafe = !live?.inTower || (invNearFull && !((typeof live.towerEnemyHpPct === 'number') && live.towerEnemyHpPct >= 1 && live.towerEnemyHpPct <= 85));
         const startTrip = (rs) => {
@@ -2043,12 +2049,12 @@
           }
         }
       }
-      // Auto-Exit Town Watchdog: không để nhân vật đứng khóa chết trong Biện Kinh khi không có townTrip / thao tác tay
+      // Auto-Exit Town Watchdog: tách đồng hồ stuckInTownSince khỏi isGameTxBusy() để nhịp sync 5s không reset đồng hồ về 0
       if ((!state.townTrip || !state.townTrip.active) && live?.town && !overlayBusy && !live.dead &&
-          !live.inWorldBossArena && !live.inVa && !isGameTxBusy() && (now - (state.lastHumanAt || 0) >= 6000)) {
+          !live.inWorldBossArena && !live.inVa && (now - (state.lastHumanAt || 0) >= 6000)) {
         if (!state.stuckInTownSince) state.stuckInTownSince = now;
-        if (now - state.stuckInTownSince >= 8000 && window.__VLM_TOWN_RUNNER__ && typeof window.__VLM_TOWN_RUNNER__.confirmReturn === 'function') {
-          state.stuckInTownSince = now;
+        if (now - state.stuckInTownSince >= 8000 && !isGameTxBusy() &&
+            window.__VLM_TOWN_RUNNER__ && typeof window.__VLM_TOWN_RUNNER__.confirmReturn === 'function') {
           const wantRet = (ap.doQuestHelper && ((live.dtToday < (live.dtLimit || 40)) || questExtrasPending(live, now)))
             ? 'quest'
             : ((ap.afterDailyMode === 'tower' && ap.towerAfterLimitMode !== 'keep' && live.towerDailyCapped !== true && !(ap.towerAntiStuck && state.towerStuckUntil > now)) ? 'tower' : 'farm');
@@ -2058,6 +2064,8 @@
             setAction(`Tự rời Biện Kinh → ${wantRet === 'tower' ? 'Leo Tháp' : (wantRet === 'quest' ? 'Dã Tẩu' : 'Luyện Công')}`);
             return;
           }
+          // Retry after 3s instead of resetting back to full 8s
+          state.stuckInTownSince = now - 5000;
         }
       } else {
         state.stuckInTownSince = 0;
