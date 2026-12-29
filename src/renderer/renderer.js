@@ -1342,19 +1342,34 @@
       sessionLogs.unshift({ tabIdx, time: t, msg: clean });
       if (sessionLogs.length > 200) sessionLogs.length = 200;
     };
+    let dailyReportReqSeq = 0;
+    const syncLogsScopeButtons = () => {
+      const selBtn = document.getElementById('logsOnlySelectedBtn');
+      const allBtn = document.getElementById('logsAllTabsBtn');
+      const scopeSel = document.getElementById('logsScopeSelect');
+      if (!scopeSel) return;
+      const isAll = (scopeSel.value || 'ALL') === 'ALL';
+      if (selBtn) selBtn.className = isAll ? 'btn-subtle' : 'btn-jade';
+      if (allBtn) allBtn.className = isAll ? 'btn-jade' : 'btn-subtle';
+    };
     const renderMainPcDailyReport = async (force = false) => {
       const panel = document.getElementById('dailyReportPanel');
       const scopeSel = document.getElementById('logsScopeSelect');
       const logBox = document.getElementById('sessionLogsBox');
       if (!panel || !scopeSel) return;
       const scope = scopeSel.value || 'ALL';
+      syncLogsScopeButtons();
       const filteredLogs = sessionLogs.filter((it) => scope === 'ALL' || String(it.tabIdx) === scope);
       if (logBox) {
         logBox.innerHTML = filteredLogs.length
           ? filteredLogs.map((it) => `<div><span style="color:#94a3b8">[${escapeHtml(it.time)}]</span> <b style="color:#fcd34d">[Tab ${it.tabIdx + 1}]</b> ${escapeHtml(it.msg)}</div>`).join('')
           : '<div style="color:#94a3b8">Chưa có nhật ký hoạt động nào trong phiên.</div>';
       }
-      panel.innerHTML = '⏳ Đang tải thống kê chuẩn từ server...';
+      const seq = ++dailyReportReqSeq;
+      const scopeLabel = scope === 'ALL'
+        ? '👥 Tổng hợp tất cả Tab'
+        : `👤 Acc đang chọn: Tab ${Number(scope) + 1} · ${escapeHtml(telemetryMap.get(Number(scope))?.charName || config.tabs[Number(scope)]?.label || `Tab ${Number(scope) + 1}`)}`;
+      panel.innerHTML = `<div style="color:#fcd34d;margin-bottom:4px;font-weight:bold">${scopeLabel}</div>⏳ Đang tải thống kê chuẩn từ server...`;
       const indices = scope === 'ALL' ? Array.from({ length: config.tabCount }, (_, i) => i) : [Number(scope)];
       const reports = [];
       await Promise.all(indices.map(async (idx) => {
@@ -1365,8 +1380,9 @@
           if (r && r.ok) reports.push({ tabIdx: idx, ...r });
         } catch {}
       }));
+      if (seq !== dailyReportReqSeq) return;
       if (!reports.length) {
-        panel.innerHTML = '<span style="color:#fbbf24">Chưa có dữ liệu (các tab đang offline hoặc chưa vào game).</span>';
+        panel.innerHTML = `<div style="color:#fcd34d;margin-bottom:4px;font-weight:bold">${scopeLabel}</div><span style="color:#fbbf24">Chưa có dữ liệu (${scope === 'ALL' ? 'các tab đang offline hoặc chưa vào game' : 'acc đang chọn offline hoặc chưa vào game'}).</span>`;
         return;
       }
       const spentMap = new Map(), earnedMap = new Map(), shardMap = new Map();
@@ -1401,6 +1417,7 @@
         ? `Tổng <b>+${fmtN(towerToday)}</b> tầng (${reports.length} tab) · Kỷ lục cao nhất: <b>${fmtN(towerBest)}</b>`
         : `<b>${fmtN(towerToday)}/${fmtN(towerLimit)}</b> tầng · Kỷ lục: <b>${fmtN(towerBest)}</b>`;
       panel.innerHTML = `
+        <div style="color:#fcd34d;margin-bottom:4px;font-weight:bold">${scopeLabel}</div>
         <div>💸 KNB sử dụng: <b style="color:#f87171">${fmtN(spentTotal)}</b> <span style="color:#94a3b8">(${fmtBd(spentMap)})</span></div>
         <div>💰 KNB kiếm được: <b style="color:#4ade80">${fmtN(earnedTotal)}</b> <span style="color:#94a3b8">(${fmtBd(earnedMap)})</span></div>
         <div>🗼 Số tầng Tháp đã leo / kỷ lục: ${towerTxt}</div>
@@ -1411,21 +1428,37 @@
     const openLogsBtn = document.getElementById('openLogsBtn');
     const logsModal = document.getElementById('logsModal');
     const logsScopeSelect = document.getElementById('logsScopeSelect');
+    const logsOnlySelectedBtn = document.getElementById('logsOnlySelectedBtn');
+    const logsAllTabsBtn = document.getElementById('logsAllTabsBtn');
     const refreshDailyReportBtn = document.getElementById('refreshDailyReportBtn');
     const clearSessionLogsBtn = document.getElementById('clearSessionLogsBtn');
     if (openLogsBtn && logsModal && logsScopeSelect) {
+      const getCurrentLogTab = () => (config.layout === 'single' ? activeSingleIndex : selectedTabIndex);
       openLogsBtn.addEventListener('click', () => {
         for (let i = 0; i < config.tabCount; i++) {
           const tel = telemetryMap.get(i);
           if (tel?.lastActionText) recordSessionLog(i, tel.lastActionText);
         }
+        const curTab = getCurrentLogTab();
+        const curName = telemetryMap.get(curTab)?.charName || config.tabs[curTab]?.label || `Tab ${curTab + 1}`;
         const opts = ['<option value="ALL">Tổng hợp tất cả Tab</option>'];
         for (let i = 0; i < config.tabCount; i++) {
           const nm = telemetryMap.get(i)?.charName || config.tabs[i]?.label || `Tab ${i + 1}`;
           opts.push(`<option value="${i}">Tab ${i + 1} · ${escapeHtml(nm)}</option>`);
         }
         logsScopeSelect.innerHTML = opts.join('');
+        logsScopeSelect.value = String(curTab);
+        if (logsOnlySelectedBtn) logsOnlySelectedBtn.textContent = `👤 Chỉ acc đang chọn (${curName})`;
         logsModal.classList.remove('hidden');
+        void renderMainPcDailyReport(false);
+      });
+      logsOnlySelectedBtn?.addEventListener('click', () => {
+        const curTab = getCurrentLogTab();
+        logsScopeSelect.value = String(curTab);
+        void renderMainPcDailyReport(false);
+      });
+      logsAllTabsBtn?.addEventListener('click', () => {
+        logsScopeSelect.value = 'ALL';
         void renderMainPcDailyReport(false);
       });
       logsScopeSelect.addEventListener('change', () => void renderMainPcDailyReport(false));
