@@ -35,6 +35,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npx electron-builder --win --publish always
 
+      - name: Upload Fixed-Name Setup Link
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+          $tag = "v$($pkg.version)"
+          $setup = Get-ChildItem -Path dist -Filter "VoLamIdleManager-*-x64-Setup.exe" | Select-Object -First 1
+          if (-not $setup) { throw "Setup EXE not found in dist/" }
+          Copy-Item -Path $setup.FullName -Destination "dist/VoLamIdleManager-Setup.exe" -Force
+          gh release upload $tag "dist/VoLamIdleManager-Setup.exe" --clobber
+
       - name: Build Windows EXE (Artifact Only)
         if: ${{ !startsWith(github.ref, 'refs/tags/v') && github.event.inputs.publish_release != 'true' }}
         run: npm run dist
