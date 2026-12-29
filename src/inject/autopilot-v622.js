@@ -2447,15 +2447,33 @@
         try { localStorage.setItem(tdKey, JSON.stringify(td)); } catch (_) {}
       }
       const effectiveBest = td ? Math.max(liveTowerBest, td.maxBest) : liveTowerBest;
-      const towerTodayCount = (td && effectiveBest >= td.startFloor) ? (effectiveBest - td.startFloor) : 0;
+      const localTodayCount = (td && effectiveBest >= td.startFloor) ? (effectiveBest - td.startFloor) : 0;
+      const srvPaidToday = (typeof live?.towerPaidToday === 'number' && Number.isFinite(live.towerPaidToday) && live.towerPaidToday >= 0)
+        ? Math.floor(live.towerPaidToday)
+        : -1;
+      const srvPaidLimit = (typeof live?.towerPaidLimit === 'number' && Number.isFinite(live.towerPaidLimit) && live.towerPaidLimit > 0)
+        ? Math.floor(live.towerPaidLimit)
+        : 0;
+      const srvPaidBaseBest = Math.max(0, Math.floor(Number(live?.towerPaidBaseBest) || 0));
+      const srvPaidCapBest = Math.max(0, Math.floor(Number(live?.towerPaidCapBest) || 0));
+      const srvPaidCapped = Boolean(srvPaidToday >= 0 && srvPaidLimit > 0 && srvPaidToday >= srvPaidLimit);
+      const towerTodayCount = (() => {
+        if (srvPaidToday >= 0) {
+          const anchor = srvPaidCapped
+            ? (srvPaidCapBest > 0 ? srvPaidCapBest : (srvPaidBaseBest > 0 ? srvPaidBaseBest : effectiveBest))
+            : (srvPaidBaseBest > 0 ? srvPaidBaseBest : effectiveBest);
+          return srvPaidToday + Math.max(0, effectiveBest - anchor);
+        }
+        return localTodayCount;
+      })();
       state.towerTodayCount = towerTodayCount;
       window.__VLM_TOWER_KEEP_AFTER_LIMIT__ = (ap.towerAfterLimitMode === 'keep');
       const towerDailyLimit = Math.max(0, Math.floor(Number(ap.towerDailyLimit) || 0));
-      const towerDisplayLimit = towerDailyLimit > 0 ? towerDailyLimit : (Number(live?.towerDailyCapCount) || 500);
+      const towerDisplayLimit = towerDailyLimit > 0 ? towerDailyLimit : (Number(live?.towerDailyCapCount) || srvPaidLimit || 500);
       const reachedTowerDailyLimit = Boolean(
         ap.afterDailyMode === 'tower' &&
         ap.towerAfterLimitMode !== 'keep' &&
-        ((towerDailyLimit > 0 && towerTodayCount >= towerDailyLimit) || live?.towerDailyCapped === true)
+        ((towerDailyLimit > 0 && towerTodayCount >= towerDailyLimit) || live?.towerDailyCapped === true || srvPaidCapped)
       );
 
       if (ap.afterDailyMode === 'tower' && !inTowerCooldown && !reachedTowerDailyLimit) {
