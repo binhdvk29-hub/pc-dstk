@@ -181,7 +181,7 @@
       autoUseLdt: true,          // Tự dùng Lệnh Bài Dã Tẩu khi hết lượt cơ bản
       useQtyLdt: 0,              // Số Lệnh Bài Dã Tẩu dùng/ngày (0 = tối đa máy chủ, 1..100)
       autoBuyLdt: false,         // Hết Lệnh Bài Dã Tẩu mới tự mua ở KTC
-      buyQtyLdt: 1,              // Số lượng mua Lệnh Bài Dã Tẩu/ngày (0 = tối đa máy chủ, 1..100)
+      buyQtyLdt: 1,              // Số lượng mua Lệnh Bài Dã Tẩu/ngày (chỉ chọn 1 hoặc 10)
       autoBuyKnbQty: 0,          // Tự đổi KNB/ngày bằng Bạc (100k/KNB, 0 = tắt)
       doWorldBossHk: true,       // Ưu tiên Boss Hoàng Kim Thế Giới (12h & 22h)
       sellSharedGoldSets: [],    // Danh sách ID bộ Hoàng Kim chung cần tự bán

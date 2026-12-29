@@ -2217,7 +2217,8 @@
       const rawUseQ = Number(ap.useQtyLdt);
       const effUseCap = (ap.autoUseLdt === false) ? 0 : (Number.isFinite(rawUseQ) && rawUseQ > 0 ? Math.min(srvLdtCap, Math.floor(rawUseQ)) : srvLdtCap);
       const rawBuyQ = Number(ap.buyQtyLdt);
-      const effBuyCap = !ap.autoBuyLdt ? 0 : (Number.isFinite(rawBuyQ) && rawBuyQ > 0 ? Math.min(srvLdtCap, Math.floor(rawBuyQ)) : srvLdtCap);
+      const normBuyQ = (ap.buyQtyLdt !== undefined && ap.buyQtyLdt !== '' && Number.isFinite(rawBuyQ) && (rawBuyQ === 0 || rawBuyQ >= 10)) ? 10 : 1;
+      const effBuyCap = !ap.autoBuyLdt ? 0 : Math.min(srvLdtCap, normBuyQ);
       const actionsLdt = window.__VLM_GAME_ACTIONS__;
       const wantAutoLdt = Boolean(ap.doQuestHelper && effUseCap > (live?.ldtUsed | 0));
       if (actionsLdt && typeof actionsLdt.setAutoLdt === 'function' && live && typeof live.autoLdt === 'boolean' && live.autoLdt !== wantAutoLdt) {

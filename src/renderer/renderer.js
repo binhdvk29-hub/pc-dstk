@@ -84,8 +84,12 @@
   const apAssassinBoat = document.getElementById('apAssassinBoat');
   const apAutoLdt = document.getElementById('apAutoLdt');
   const apUseQtyLdt = document.getElementById('apUseQtyLdt');
-  const apAutoBuyLdt = document.getElementById('apAutoBuyLdt');
-  const apBuyQtyLdt = document.getElementById('apBuyQtyLdt');
+  const apAutoBuyLdt1 = document.getElementById('apAutoBuyLdt1');
+  const apAutoBuyLdt10 = document.getElementById('apAutoBuyLdt10');
+  if (apAutoBuyLdt1 && apAutoBuyLdt10) {
+    apAutoBuyLdt1.addEventListener('change', () => { if (apAutoBuyLdt1.checked) apAutoBuyLdt10.checked = false; });
+    apAutoBuyLdt10.addEventListener('change', () => { if (apAutoBuyLdt10.checked) apAutoBuyLdt1.checked = false; });
+  }
   const apBuyKnbQty = document.getElementById('apBuyKnbQty');
 
   // Update controls
@@ -1181,9 +1185,10 @@
     apAssassinBoat.checked = ap.doAssassinBoat !== false;
     apAutoLdt.checked = ap.autoUseLdt !== false;
     apUseQtyLdt.value = String(Math.min(100, Math.max(0, Number(ap.useQtyLdt) || 0)));
-    apAutoBuyLdt.checked = Boolean(ap.autoBuyLdt);
-    const savedBuyLdt = Number(ap.buyQtyLdt);
-    apBuyQtyLdt.value = String(Number.isFinite(savedBuyLdt) && ap.buyQtyLdt !== undefined && ap.buyQtyLdt !== '' ? Math.min(100, Math.max(0, Math.floor(savedBuyLdt))) : 1);
+    const rawBuyLdt = Number(ap.buyQtyLdt);
+    const normBuyLdt = (ap.buyQtyLdt !== undefined && ap.buyQtyLdt !== '' && Number.isFinite(rawBuyLdt) && (rawBuyLdt === 0 || rawBuyLdt >= 10)) ? 10 : 1;
+    if (apAutoBuyLdt1) apAutoBuyLdt1.checked = Boolean(ap.autoBuyLdt) && normBuyLdt === 1;
+    if (apAutoBuyLdt10) apAutoBuyLdt10.checked = Boolean(ap.autoBuyLdt) && normBuyLdt === 10;
     apBuyKnbQty.value = String(Math.min(1000, Math.max(0, Number(ap.autoBuyKnbQty) || 0)));
     const selGoldSets = new Set(Array.isArray(ap.sellSharedGoldSets) ? ap.sellSharedGoldSets : []);
     document.querySelectorAll('.ap-sell-gold-set').forEach((el) => {
@@ -1260,8 +1265,8 @@
       doAssassinBoat: apAssassinBoat.checked,
       autoUseLdt: apAutoLdt.checked,
       useQtyLdt: clampLdtQty(apUseQtyLdt, 0),
-      autoBuyLdt: apAutoBuyLdt.checked,
-      buyQtyLdt: clampLdtQty(apBuyQtyLdt, 1),
+      autoBuyLdt: Boolean(apAutoBuyLdt1?.checked || apAutoBuyLdt10?.checked),
+      buyQtyLdt: apAutoBuyLdt10?.checked ? 10 : 1,
       autoBuyKnbQty: Math.min(1000, Math.max(0, Math.floor(Number(apBuyKnbQty.value) || 0))),
       sellSharedGoldSets: Array.from(document.querySelectorAll('.ap-sell-gold-set:checked')).map((el) => el.value),
       autoExchangeGoldSets: document.getElementById('apAutoExchangeGoldSets') ? Boolean(document.getElementById('apAutoExchangeGoldSets').checked) : true,
