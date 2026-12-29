@@ -62,6 +62,7 @@
   const apDungeon = document.getElementById('apDungeon');
   const apWeeklyBoss = document.getElementById('apWeeklyBoss');
   const apWorldBossHk = document.getElementById('apWorldBossHk');
+  const apFieldGoldBoss = document.getElementById('apFieldGoldBoss');
   const apAfterDaily = document.getElementById('apAfterDaily');
   const apFarmMap = document.getElementById('apFarmMap');
   const apMainSkill = document.getElementById('apMainSkill');
@@ -1158,6 +1159,7 @@
     apDungeon.checked = ap.doDungeon !== false;
     apWeeklyBoss.checked = ap.doWeeklyBoss !== false;
     apWorldBossHk.checked = ap.doWorldBossHk !== false;
+    if (apFieldGoldBoss) apFieldGoldBoss.checked = ap.doFieldGoldBoss !== false;
     apAfterDaily.value = ap.afterDailyMode || 'farm';
     apFarmMap.value = ap.farmAutoByLevel
       ? GAME_DATA.FARM_MAP_AUTO_TOKEN
@@ -1237,6 +1239,7 @@
       doDungeon: apDungeon.checked,
       doWeeklyBoss: apWeeklyBoss.checked,
       doWorldBossHk: apWorldBossHk.checked,
+      doFieldGoldBoss: apFieldGoldBoss ? Boolean(apFieldGoldBoss.checked) : true,
       afterDailyMode: apAfterDaily.value,
       farmAutoByLevel: isAutoLevel,
       farmZone,

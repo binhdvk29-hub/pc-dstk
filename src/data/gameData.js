@@ -184,6 +184,7 @@
       buyQtyLdt: 1,              // Số lượng mua Lệnh Bài Dã Tẩu/ngày (chỉ chọn 1 hoặc 10)
       autoBuyKnbQty: 0,          // Tự đổi KNB/ngày bằng Bạc (100k/KNB, 0 = tắt)
       doWorldBossHk: true,       // Ưu tiên Boss Hoàng Kim Thế Giới (12h & 22h)
+      doFieldGoldBoss: true,     // Ưu tiên săn Trùm Hoàng Kim trên bãi (5/5 trước khi leo Tháp)
       sellSharedGoldSets: [],    // Danh sách ID bộ Hoàng Kim chung cần tự bán
       autoExchangeGoldSets: false, // Tự gom & đổi đủ bộ tại Hoàng Kim Thu Hồi Sứ lấy KNB qua Thư
       exchangeGoldSets: ['kim_phong', 'thien_hoang', 'dinh_quoc'] // Mặc định giữ & đổi 3 bộ thường
