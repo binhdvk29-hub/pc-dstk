@@ -1331,6 +1331,108 @@
       await persistAndPushAll();
     });
 
+    const sessionLogs = [];
+    const lastTabActionSeen = new Map();
+    const recordSessionLog = (tabIdx, msg) => {
+      const clean = String(msg || '').trim();
+      if (!clean) return;
+      if (lastTabActionSeen.get(tabIdx) === clean) return;
+      lastTabActionSeen.set(tabIdx, clean);
+      const t = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+      sessionLogs.unshift({ tabIdx, time: t, msg: clean });
+      if (sessionLogs.length > 200) sessionLogs.length = 200;
+    };
+    const renderMainPcDailyReport = async (force = false) => {
+      const panel = document.getElementById('dailyReportPanel');
+      const scopeSel = document.getElementById('logsScopeSelect');
+      const logBox = document.getElementById('sessionLogsBox');
+      if (!panel || !scopeSel) return;
+      const scope = scopeSel.value || 'ALL';
+      const filteredLogs = sessionLogs.filter((it) => scope === 'ALL' || String(it.tabIdx) === scope);
+      if (logBox) {
+        logBox.innerHTML = filteredLogs.length
+          ? filteredLogs.map((it) => `<div><span style="color:#94a3b8">[${escapeHtml(it.time)}]</span> <b style="color:#fcd34d">[Tab ${it.tabIdx + 1}]</b> ${escapeHtml(it.msg)}</div>`).join('')
+          : '<div style="color:#94a3b8">Chưa có nhật ký hoạt động nào trong phiên.</div>';
+      }
+      panel.innerHTML = '⏳ Đang tải thống kê chuẩn từ server...';
+      const indices = scope === 'ALL' ? Array.from({ length: config.tabCount }, (_, i) => i) : [Number(scope)];
+      const reports = [];
+      await Promise.all(indices.map(async (idx) => {
+        const wv = webviewMap.get(idx);
+        if (!wv) return;
+        try {
+          const r = await wv.executeJavaScript(`window.__VLM_DAILY_REPORT__ ? window.__VLM_DAILY_REPORT__.fetch(${Boolean(force)}) : { ok: false, error: 'no_bridge' }`);
+          if (r && r.ok) reports.push({ tabIdx: idx, ...r });
+        } catch {}
+      }));
+      if (!reports.length) {
+        panel.innerHTML = '<span style="color:#fbbf24">Chưa có dữ liệu (các tab đang offline hoặc chưa vào game).</span>';
+        return;
+      }
+      const spentMap = new Map(), earnedMap = new Map(), shardMap = new Map();
+      let spentTotal = 0, earnedTotal = 0, shardTotal = 0, towerToday = 0, towerLimit = 500, towerBest = 0;
+      const bossRows = [];
+      for (const r of reports) {
+        spentTotal += Number(r.knbSpent?.total) || 0;
+        for (const it of (r.knbSpent?.items || [])) spentMap.set(it.source, (spentMap.get(it.source) || 0) + (Number(it.amount) || 0));
+        earnedTotal += Number(r.knbEarned?.total) || 0;
+        for (const it of (r.knbEarned?.items || [])) earnedMap.set(it.source, (earnedMap.get(it.source) || 0) + (Number(it.amount) || 0));
+        for (const it of (r.shards?.items || [])) {
+          const k = `${it.name}||${it.note || 'Khác'}`;
+          const prev = shardMap.get(k) || { name: it.name, count: 0, note: it.note || 'Khác' };
+          prev.count += Number(it.count) || 0;
+          shardMap.set(k, prev);
+          shardTotal += Number(it.count) || 0;
+        }
+        towerToday += Number(r.tower?.today) || 0;
+        towerLimit = Math.max(towerLimit, Number(r.tower?.limit) || 500);
+        towerBest = Math.max(towerBest, Number(r.tower?.best) || 0);
+        if (r.worldBoss && Object.keys(r.worldBoss).length) {
+          const ord = ['12h', '20h', '22h'];
+          const keys = [...ord.filter((k) => r.worldBoss[k]), ...Object.keys(r.worldBoss).filter((k) => !ord.includes(k))];
+          const txt = keys.map((k) => `${k}: ${r.worldBoss[k].rank > 0 ? `Top ${r.worldBoss[k].rank}` : 'đã tham gia'}`).join('; ');
+          bossRows.push(scope === 'ALL' ? `<b>${escapeHtml(r.charName || `Tab ${r.tabIdx + 1}`)}</b> (${escapeHtml(txt)})` : escapeHtml(txt));
+        }
+      }
+      const fmtN = (n) => Number(n || 0).toLocaleString('vi-VN');
+      const fmtBd = (mp) => mp.size ? [...mp.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([s, a]) => `${escapeHtml(s)}: ${fmtN(a)}`).join(' · ') : 'không có';
+      const shardTxt = shardMap.size ? [...shardMap.values()].sort((a, b) => b.count - a.count).map((it) => `${escapeHtml(it.name)}${it.count > 1 ? ` ×${it.count}` : ''} (${escapeHtml(it.note)})`).join(', ') : 'chưa có';
+      const towerTxt = scope === 'ALL'
+        ? `Tổng <b>+${fmtN(towerToday)}</b> tầng (${reports.length} tab) · Kỷ lục cao nhất: <b>${fmtN(towerBest)}</b>`
+        : `<b>${fmtN(towerToday)}/${fmtN(towerLimit)}</b> tầng · Kỷ lục: <b>${fmtN(towerBest)}</b>`;
+      panel.innerHTML = `
+        <div>💸 KNB sử dụng: <b style="color:#f87171">${fmtN(spentTotal)}</b> <span style="color:#94a3b8">(${fmtBd(spentMap)})</span></div>
+        <div>💰 KNB kiếm được: <b style="color:#4ade80">${fmtN(earnedTotal)}</b> <span style="color:#94a3b8">(${fmtBd(earnedMap)})</span></div>
+        <div>🗼 Số tầng Tháp đã leo / kỷ lục: ${towerTxt}</div>
+        <div>🧩 Mảnh HKMP kiếm được: <b style="color:#fde68a">${fmtN(shardTotal)} mảnh</b> <span style="color:#94a3b8">— ${shardTxt}</span></div>
+        <div>🐉 Boss HK đã ăn: ${bossRows.length ? bossRows.join(' | ') : '12h: -; 22h: -'}</div>
+      `;
+    };
+    const openLogsBtn = document.getElementById('openLogsBtn');
+    const logsModal = document.getElementById('logsModal');
+    const logsScopeSelect = document.getElementById('logsScopeSelect');
+    const refreshDailyReportBtn = document.getElementById('refreshDailyReportBtn');
+    const clearSessionLogsBtn = document.getElementById('clearSessionLogsBtn');
+    if (openLogsBtn && logsModal && logsScopeSelect) {
+      openLogsBtn.addEventListener('click', () => {
+        for (let i = 0; i < config.tabCount; i++) {
+          const tel = telemetryMap.get(i);
+          if (tel?.lastActionText) recordSessionLog(i, tel.lastActionText);
+        }
+        const opts = ['<option value="ALL">Tổng hợp tất cả Tab</option>'];
+        for (let i = 0; i < config.tabCount; i++) {
+          const nm = telemetryMap.get(i)?.charName || config.tabs[i]?.label || `Tab ${i + 1}`;
+          opts.push(`<option value="${i}">Tab ${i + 1} · ${escapeHtml(nm)}</option>`);
+        }
+        logsScopeSelect.innerHTML = opts.join('');
+        logsModal.classList.remove('hidden');
+        void renderMainPcDailyReport(false);
+      });
+      logsScopeSelect.addEventListener('change', () => void renderMainPcDailyReport(false));
+      refreshDailyReportBtn?.addEventListener('click', () => void renderMainPcDailyReport(true));
+      clearSessionLogsBtn?.addEventListener('click', () => { sessionLogs.length = 0; void renderMainPcDailyReport(false); });
+    }
+
     document.getElementById('openAccountsBtn').addEventListener('click', openAccountsModal);
     openAutoConfigBtn.addEventListener('click', () => {
       const targetTab = config.layout === 'single' ? activeSingleIndex : selectedTabIndex;

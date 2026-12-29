@@ -76,6 +76,7 @@
       <button id="toggleAllAutoBtn" class="btn-gold">Tự động Tất Cả: TẮT</button>
       <button id="openAccountsBtn" class="btn-jade">Tài Khoản</button>
       <button id="openAutoConfigBtn" class="btn-jade">Tuỳ Chọn</button>
+      <button id="openLogsBtn" class="btn-subtle" title="Nhật ký hoạt động &amp; Thống kê ngày chuẩn server">📜 Nhật ký</button>
       <button id="openUpdateBtn" class="btn-subtle btn-update-host" title="Kiểm tra cập nhật ứng dụng">
         Cập Nhật
         <span id="updateAlertBadge" class="update-alert-badge hidden" aria-hidden="true">!</span>
@@ -337,6 +338,30 @@
         <div class="spacer"></div>
         <button class="btn-subtle" data-close="autoModal">Đóng</button>
         <button id="saveSingleAutoBtn" class="btn-gold">Lưu Tab Này</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL KÍNH MỜ: NHẬT KÝ & THỐNG KÊ NGÀY CHUẨN SERVER -->
+  <div id="logsModal" class="modal-backdrop hidden">
+    <div class="glass-dialog dialog-wide">
+      <div class="dialog-header">
+        <h2>📜 Nhật Ký &amp; Thống Kê Ngày (Chuẩn server)</h2>
+        <button class="btn-close" data-close="logsModal">✕</button>
+      </div>
+      <div class="dialog-toolbar">
+        <select id="logsScopeSelect" title="Chọn tab thống kê">
+          <option value="ALL">Tổng hợp tất cả Tab</option>
+        </select>
+        <button id="refreshDailyReportBtn" class="btn-jade">🔄 Làm mới từ server</button>
+        <button id="clearSessionLogsBtn" class="btn-subtle">Xoá log hiển thị</button>
+      </div>
+      <div class="dialog-body scroll-area">
+        <div id="dailyReportPanel" style="background:rgba(16,24,21,0.85);border:1px solid #7d6335;border-radius:6px;padding:10px;margin-bottom:10px;font-size:13px;line-height:1.55;">Đang tải thống kê...</div>
+        <div id="sessionLogsBox" style="background:#050b09;border:1px solid #2b3832;border-radius:6px;padding:8px;max-height:260px;overflow:auto;font-family:monospace;font-size:12px;line-height:1.45;"></div>
+      </div>
+      <div class="dialog-footer">
+        <button class="btn-subtle" data-close="logsModal">Đóng</button>
       </div>
     </div>
   </div>
