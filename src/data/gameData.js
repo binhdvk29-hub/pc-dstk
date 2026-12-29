@@ -152,8 +152,9 @@
       farmAlt: 0,
       mainSkillName: '',      // Chọn skill 90/150 để nhận diện MELEE / RANGED
       towerKiteMode: 'auto',  // 'auto' | 'melee' | 'ranged' | 'corner' | 'off'
-      towerDailyLimit: 2000,  // Giới hạn tầng Leo Tháp / ngày (0 = không giới hạn · mặc định 2000)
+      towerDailyLimit: 500,   // Giới hạn tầng Leo Tháp / ngày (0 = không giới hạn · mặc định 500)
       towerAfterLimitMode: 'farm', // 'farm' | 'keep'
+      autoTowerEase: false,   // Tự mua & dùng Lệnh Bài Hồi Tháp (50 KNB · 500 tầng dễ/ngày)
       towerAntiStuck: false,  // Chống kẹt Tháp (rút ra nghỉ khi chết 3 lần / 3p không giảm HP)
       towerStuckCooldownMin: 10, // Số phút nghỉ ngoài Tháp trước khi quay lại
       autoSellTown: false,    // Tự bấm #bSellTown khi hành trang gần đầy

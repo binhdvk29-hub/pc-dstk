@@ -39,7 +39,8 @@ function loadConfig() {
     const parsed = JSON.parse(raw);
     const merged = { ...fallback, ...parsed };
     const needTower2000Migrate = !parsed.towerDailyLimit2000Migrated;
-    let didMigrateTower = needTower2000Migrate;
+    const needTower500Rev2Migrate = !parsed.towerDailyLimit500Rev2Migrated;
+    let didMigrateTower = needTower2000Migrate || needTower500Rev2Migrate;
     const tabs = Array.from({ length: MAX_TAB_COUNT }, (_, i) => {
       const def = createDefaultTab(i);
       const saved = Array.isArray(parsed.tabs) ? parsed.tabs[i] : null;
@@ -52,6 +53,11 @@ function loadConfig() {
         mergedAp.towerDailyLimit = 2000;
         didMigrateTower = true;
       }
+      if (needTower500Rev2Migrate && Number(mergedAp.towerDailyLimit) === 2000) {
+        mergedAp.towerDailyLimit = 500;
+        didMigrateTower = true;
+      }
+      mergedAp.autoTowerEase = Boolean(mergedAp.autoTowerEase);
       return {
         ...def,
         ...saved,
@@ -69,6 +75,7 @@ function loadConfig() {
     merged.fpsLimit = Number(merged.fpsLimit) === 60 ? 60 : 30;
     merged.disableGpu = Boolean(parsed.disableGpu);
     merged.towerDailyLimit2000Migrated = true;
+    merged.towerDailyLimit500Rev2Migrated = true;
     if (didMigrateTower) {
       try { fs.writeFileSync(cfgPath, JSON.stringify(merged, null, 2), 'utf-8'); } catch {}
     }

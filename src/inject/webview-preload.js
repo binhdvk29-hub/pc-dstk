@@ -969,13 +969,13 @@ window.__VLM_GAME_STATE__ = {
         const __cid = String((typeof o !== "undefined" && o && (o.characterId || o.name)) || "default");
         if (window.__VLM_TOWER_DAILY_CAPPED__ && window.__VLM_TOWER_DAILY_CAPPED__.day === __day &&
             (!window.__VLM_TOWER_DAILY_CAPPED__.cid || window.__VLM_TOWER_DAILY_CAPPED__.cid === __cid)) {
-          return Number(window.__VLM_TOWER_DAILY_CAPPED__.count) || 2000;
+          return Number(window.__VLM_TOWER_DAILY_CAPPED__.count) || 500;
         }
         try {
           const __raw = localStorage.getItem("vlm_tower_srv_cap_v1_" + __cid);
           if (__raw) {
             const __p = JSON.parse(__raw);
-            if (__p && __p.day === __day) return Number(__p.count) || 2000;
+            if (__p && __p.day === __day) return Number(__p.count) || 500;
           }
         } catch {}
         return 0;
@@ -2520,32 +2520,27 @@ var __vlmRestoreScrolls = function (saved) {
     patched = patched.replace(sharedGoldSellAnchor, () => sharedGoldSellRepl);
   }
 
-  // Hook B: Capture server's authoritative daily tower reward cap flag (both initial entry & mid-climb notice)
-  const towerCapAnchor = 'if (Number.isSafeInteger(outcome.towerDailyCapped)) {';
+  // Hook B: Capture server's authoritative daily tower reward cap & Lệnh Bài Hồi Tháp completion via towerDailyCapNotice (v622+)
+  const towerCapAnchor = 'var towerDailyCapNotice = function (outcome) {';
   const towerCapRepl =
-    'const __capMsg = Array.isArray(outcome.messages) ? outcome.messages.find(function(msg){ return String(msg || "").indexOf("đã nhận thưởng lần đầu đủ") >= 0; }) : "";\n' +
-    '  if (__capMsg) {\n' +
-    '    try {\n' +
-    '      const __day = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);\n' +
-    '      const __cid = String((typeof o !== "undefined" && o && (o.characterId || o.name)) || "default");\n' +
+    'var towerDailyCapNotice = function (outcome) {\n' +
+    '  try {\n' +
+    '    const __msgs = outcome && Array.isArray(outcome.messages) ? outcome.messages : [];\n' +
+    '    const __capMsg = __msgs.find(function (msg) { return String(msg || "").indexOf("đã nhận thưởng lần đầu đủ") >= 0; });\n' +
+    '    const __easeDoneMsg = __msgs.find(function (msg) { return String(msg || "").indexOf("🎫 Đã leo hết") >= 0; });\n' +
+    '    const __day = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);\n' +
+    '    const __cid = String((typeof o !== "undefined" && o && (o.characterId || o.name)) || "default");\n' +
+    '    if (__capMsg) {\n' +
     '      const __m = String(__capMsg).match(/đã nhận thưởng lần đầu đủ\\s*([\\d.,]+)/i);\n' +
     '      const __parsedCap = __m ? Number(__m[1].replace(/[.,]/g, "")) : 0;\n' +
-    '      const __rec = { cid: __cid, count: (__parsedCap > 0 ? __parsedCap : 2000), day: __day, at: Date.now() };\n' +
+    '      const __rec = { cid: __cid, count: (__parsedCap > 0 ? __parsedCap : 500), day: __day, at: Date.now() };\n' +
     '      window.__VLM_TOWER_DAILY_CAPPED__ = __rec;\n' +
     '      localStorage.setItem("vlm_tower_srv_cap_v1_" + __cid, JSON.stringify(__rec));\n' +
-    '    } catch {}\n' +
-    '  }\n' +
-    '  if (Number.isSafeInteger(outcome.towerDailyCapped)) {\n' +
-    '    try {\n' +
-    '      const __cap = Number(outcome.towerDailyCapped);\n' +
-    '      if (__cap > 0) {\n' +
-    '        const __day = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);\n' +
-    '        const __cid = String((typeof o !== "undefined" && o && (o.characterId || o.name)) || "default");\n' +
-    '        const __rec = { cid: __cid, count: __cap, day: __day, at: Date.now() };\n' +
-    '        window.__VLM_TOWER_DAILY_CAPPED__ = __rec;\n' +
-    '        localStorage.setItem("vlm_tower_srv_cap_v1_" + __cid, JSON.stringify(__rec));\n' +
-    '      }\n' +
-    '    } catch {}';
+    '    }\n' +
+    '    if (__easeDoneMsg) {\n' +
+    '      window.__VLM_TOWER_EASE_DONE__ = { cid: __cid, day: __day, at: Date.now() };\n' +
+    '    }\n' +
+    '  } catch {}';
   if (patched.includes(towerCapAnchor)) {
     patched = patched.replace(towerCapAnchor, () => towerCapRepl);
   }
@@ -2572,6 +2567,119 @@ var __vlmRestoreScrolls = function (saved) {
   var VA_ORIG_KEY = "__vlm_va_orig_v1";
   var SK_1X = new Set([10,29,34,45,63,65,80,85,99,102,119,122,135,145,153,155,169]);
   var SK_3X = new Set([31,35,37,47,50,54,64,68,82,105,113,138,139,140,158,164,172,272,317,385]);
+  var SK_150 = new Set([1055,1056,1057,1058,1059,1060,1061,1062,1063,1065,1066,1067,1069,1070,1071,1073,1074,1075,1076,1078,1079,1080,1081]);
+  window.__VLM_TOWER_EASE__ = {
+    ready: function () {
+      return Boolean(
+        window.localGameAuth && window.localGameStorage &&
+        typeof o !== "undefined" && o && o.characterId &&
+        typeof towerEase !== "undefined" && towerEase && typeof towerEase.load === "function"
+      );
+    },
+    _busy: function () {
+      return Boolean(
+        (typeof localRewardBusy !== "undefined" && localRewardBusy) ||
+        (typeof localRewardPending === "function" && localRewardPending()) ||
+        (window.localGameStorage && window.localGameStorage.frozen)
+      );
+    },
+    getStatus: async function (force) {
+      if (!this.ready()) return { ok: false, reason: "not_ready" };
+      try {
+        const s = await towerEase.load(Boolean(force));
+        if (!s) return { ok: false, reason: "no_status" };
+        const best = Math.max(0, Number((typeof o !== "undefined" && o && o.stat && o.stat.towerBest) || (typeof Q === "function" && Q()?.stat?.towerBest) || 0) || 0);
+        const paidToday = Number.isSafeInteger(s.paidToday) ? s.paidToday : null;
+        const paidLimit = Number.isSafeInteger(s.paidLimit) ? s.paidLimit : null;
+        const paidSpent = Boolean(paidLimit !== null && paidLimit > 0 && paidToday !== null && paidToday >= paidLimit);
+        if (paidSpent) {
+          try {
+            const __day = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+            const __cid = String((typeof o !== "undefined" && o && (o.characterId || o.name)) || "default");
+            const __rec = { cid: __cid, count: paidLimit, day: __day, at: Date.now() };
+            window.__VLM_TOWER_DAILY_CAPPED__ = __rec;
+            localStorage.setItem("vlm_tower_srv_cap_v1_" + __cid, JSON.stringify(__rec));
+          } catch {}
+        }
+        return {
+          ok: true,
+          tokens: Math.max(0, Number(s.tokens) || 0),
+          boughtToday: Boolean(s.boughtToday),
+          usedToday: Boolean(s.usedToday),
+          kim: Number(s.kim) || 50,
+          floors: Number(s.floors) || 500,
+          paidToday: paidToday,
+          paidLimit: paidLimit,
+          paidSpent: paidSpent,
+          ease: s.ease || null,
+          next: s.next || null,
+          inTower: Boolean(typeof l !== "undefined" && l && l.tower),
+          knb: Math.max(0, Number(o && o.knb) || 0),
+          towerBest: best
+        };
+      } catch (e) {
+        return { ok: false, reason: String((e && e.message) || e) };
+      }
+    },
+    buy: async function () {
+      if (!this.ready()) return { ok: false, reason: "not_ready" };
+      if (this._busy()) return { ok: false, reason: "busy" };
+      const st = await this.getStatus(true);
+      if (!st.ok) return st;
+      if (st.paidSpent) return { ok: false, reason: "paid_cap_reached", status: st };
+      if (st.boughtToday) return { ok: false, reason: "already_bought", status: st };
+      if (st.knb < st.kim) return { ok: false, reason: "insufficient_knb", status: st };
+      const rwFn = typeof localRewardAction === "function" ? localRewardAction : null;
+      if (!rwFn) return { ok: false, reason: "no_fn" };
+      const slot = typeof m0 === "number" ? m0 : (window.localGameSlot | 0);
+      try {
+        await rwFn("/api/tower-ease/buy", { slot: slot });
+        const after = await this.getStatus(true);
+        const bought = Boolean(after.ok && (after.boughtToday || after.tokens > st.tokens));
+        return { ok: bought, reason: bought ? "" : "buy_failed", status: after };
+      } catch (e) {
+        return { ok: false, reason: String((e && e.message) || e) };
+      }
+    },
+    use: async function () {
+      if (!this.ready()) return { ok: false, reason: "not_ready" };
+      if (this._busy()) return { ok: false, reason: "busy" };
+      if (typeof l !== "undefined" && l && l.tower) return { ok: false, reason: "in_tower" };
+      const st = await this.getStatus(true);
+      if (!st.ok) return st;
+      if (st.paidSpent) return { ok: false, reason: "paid_cap_reached", status: st };
+      if (st.usedToday) return { ok: false, reason: "already_used", status: st };
+      if (st.tokens <= 0) return { ok: false, reason: "no_tokens", status: st };
+      if (st.ease && Number(st.ease.to) > 0 && st.towerBest < Number(st.ease.to)) {
+        return { ok: false, reason: "ease_active", status: st };
+      }
+      const trFn = typeof localTradeApi === "function" ? localTradeApi : null;
+      if (!trFn) return { ok: false, reason: "no_fn" };
+      const slot = typeof m0 === "number" ? m0 : (window.localGameSlot | 0);
+      const reqId = (window.crypto && typeof window.crypto.randomUUID === "function")
+        ? window.crypto.randomUUID()
+        : ("te-" + Date.now() + "-" + Math.random().toString(16).slice(2));
+      try {
+        const res = await trFn("/api/tower-ease/use", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            accountId: window.localGameAuth.user.id,
+            generation: window.localGameStorage.generation,
+            slot: slot,
+            requestId: reqId
+          })
+        });
+        if (!res || res.ok !== true || !Number.isSafeInteger(res.from) || !Number.isSafeInteger(res.to)) {
+          return { ok: false, reason: String((res && (res.error || res.message)) || "use_failed") };
+        }
+        const after = await this.getStatus(true);
+        return { ok: true, from: res.from, to: res.to, floors: Number(res.floors) || 500, status: after };
+      } catch (e) {
+        return { ok: false, reason: String((e && e.message) || e) };
+      }
+    }
+  };
   function readVaOrig(){try{var r=sessionStorage.getItem(VA_ORIG_KEY);return r?JSON.parse(r):null;}catch{return null;}}
   function writeVaOrig(st){try{sessionStorage.setItem(VA_ORIG_KEY,JSON.stringify({origMain:st.origMain,origMainLock:st.origMainLock,origRot:st.origRot,savedAuraOff:st.savedAuraOff||null,reflectSwitched:!!st.reflectSwitched,savedAt:Date.now()}));}catch{}}
   function clearVaOrig(){try{sessionStorage.removeItem(VA_ORIG_KEY);}catch{}}
@@ -2606,7 +2714,7 @@ var __vlmRestoreScrolls = function (saved) {
       var maxHp=Math.max(1,Number((P&&(P.life||P.lifeMax))||1000));
       var lifeRecPct=Math.max(0,Number(P&&P.lifeRecoveryPct)||0);
       var actives=(P&&Array.isArray(P.actives))?P.actives:[];
-      var c1x=[],c3x=[],cLeech=[],cSpot=[];
+      var c1x=[],c3x=[],c150=[],cLeech=[],cSpot=[];
       for(var i=0;i<actives.length;i++){
         var sk=actives[i];if(!sk||sk.id==null||sk.id==="basic")continue;
         var sid=Number(sk.id);var meta=typeof T!=="undefined"&&T?T[sk.id]:null;
@@ -2617,6 +2725,7 @@ var __vlmRestoreScrolls = function (saved) {
         var form=(meta&&meta.form!=null)?Number(meta.form):-1;
         var is1x=SK_1X.has(sid)||(req>0&&req<=15);
         var is3x=!is1x&&(SK_3X.has(sid)||(req>=20&&req<=35));
+        var is150=SK_150.has(sid)||req>=140;
         var geo=sk.geo||(meta&&meta.geo)||null;
         var isSelf=Boolean(sk.around||form===7||(geo&&(geo.k==="self"||geo.k==="wall")));
         var isSpot=Boolean(form===6||(geo&&geo.k==="spot"));
@@ -2628,19 +2737,21 @@ var __vlmRestoreScrolls = function (saved) {
         var hitDmg=Number(sk.tot)||(dps>0?dps/rate:0);
         var heal=(isWpn&&leechVal>0&&hitDmg>0)?(hitDmg*(leechVal/100)*(1+lifeRecPct/100)):0;
         var lr=heal/(maxHp*0.10);
-        var cand={id:Number.isFinite(sid)?sid:sk.id,tier:is1x?"1x":(is3x?"3x":"other"),estTargets:(is1x&&!isSelf)?1:3,hasLeech:hasLeech,leechRatio:lr,spotRadius:spotR,dps:dps,isSafe1x:is1x&&!isSelf,isPoison:isPoison};
+        var cand={id:Number.isFinite(sid)?sid:sk.id,tier:is150?"150x":(is1x?"1x":(is3x?"3x":"other")),estTargets:(is1x&&!isSelf)?1:3,hasLeech:hasLeech,leechRatio:lr,spotRadius:spotR,dps:dps,isSafe1x:is1x&&!isSelf,isPoison:isPoison};
         if(is1x&&!isSelf&&!isPoison)c1x.push(cand);
         if(is3x&&!isSelf&&!isPoison)c3x.push(cand);
+        if(is150)c150.push(cand);
         if(is3x&&isWpn&&!sk.ev&&!isSelf&&!isPoison&&leechVal>=5&&lr>=0.70)cLeech.push(cand);
         if(is3x&&isSpot&&!isWpn&&!isSelf&&!sk.ev&&!isPoison&&spotR<=130)cSpot.push(cand);
       }
       c1x.sort(function(a,b){return b.dps-a.dps;});
       c3x.sort(function(a,b){return (b.leechRatio-a.leechRatio)||(b.dps-a.dps);});
+      c150.sort(function(a,b){return b.dps-a.dps;});
       cLeech.sort(function(a,b){return (b.leechRatio-a.leechRatio)||(b.dps-a.dps);});
       cSpot.sort(function(a,b){return b.dps-a.dps;});
       var safe=c1x[0]||c3x[0]||Object.assign({},fb,{hasLeech:leechVal>=3});
-      return {safe:safe,best1x:c1x[0]||null,best3x:c3x[0]||null,burstLeech:cLeech[0]||null,burstCappedAoe:cSpot[0]||null};
-    }catch{return {safe:fb,best1x:null,best3x:null,burstLeech:null,burstCappedAoe:null};}
+      return {safe:safe,best1x:c1x[0]||null,best3x:c3x[0]||null,best150:c150[0]||null,burstLeech:cLeech[0]||null,burstCappedAoe:cSpot[0]||null};
+    }catch{return {safe:fb,best1x:null,best3x:null,best150:null,burstLeech:null,burstCappedAoe:null};}
   }
   function getVaMeta(){
     try{
@@ -2855,6 +2966,7 @@ var __vlmRestoreScrolls = function (saved) {
         var chosen=plan.safe;
         if(skillMode==="1x")chosen=plan.best1x||plan.safe;
         else if(skillMode==="3x")chosen=plan.best3x||plan.safe;
+        else if(skillMode==="150x")chosen=plan.best150||plan.safe;
         else{
           if(plan.burstLeech&&(!isReflect||hpRatio>=0.45))chosen=plan.burstLeech;
           else if(isReflect&&plan.burstCappedAoe){

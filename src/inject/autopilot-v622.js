@@ -33,8 +33,9 @@
         farmAlt: 0,
         mainSkillName: '',
         towerKiteMode: 'auto',
-        towerDailyLimit: 2000,
+        towerDailyLimit: 500,
         towerAfterLimitMode: 'farm',
+        autoTowerEase: false,
         towerAntiStuck: false,
         towerStuckCooldownMin: 10,
         autoSellTown: false,
@@ -2450,7 +2451,7 @@
       state.towerTodayCount = towerTodayCount;
       window.__VLM_TOWER_KEEP_AFTER_LIMIT__ = (ap.towerAfterLimitMode === 'keep');
       const towerDailyLimit = Math.max(0, Math.floor(Number(ap.towerDailyLimit) || 0));
-      const towerDisplayLimit = towerDailyLimit > 0 ? towerDailyLimit : (Number(live?.towerDailyCapCount) || 2000);
+      const towerDisplayLimit = towerDailyLimit > 0 ? towerDailyLimit : (Number(live?.towerDailyCapCount) || 500);
       const reachedTowerDailyLimit = Boolean(
         ap.afterDailyMode === 'tower' &&
         ap.towerAfterLimitMode !== 'keep' &&
@@ -2458,6 +2459,10 @@
       );
 
       if (ap.afterDailyMode === 'tower' && !inTowerCooldown && !reachedTowerDailyLimit) {
+        if (ap.autoTowerEase && !overlayBusy) {
+          const usedEase = await checkAutoTowerEase(live, ap, now);
+          if (usedEase) return;
+        }
         if (currentMode !== 'tower') {
           if (now - state.lastModeSwitchAt > 6000 && !overlayBusy) {
             state.lastModeSwitchAt = now;
@@ -2995,6 +3000,82 @@
     }
   }
 
+  async function checkAutoTowerEase(live, ap, now) {
+    if (!ap || !ap.autoTowerEase || state.towerEaseBusy) return false;
+    if (now < (state.towerEaseNextAt || 0)) return false;
+    if (!live || live.dead || live.inDg || live.inSat || live.inBattlefield || live.inVa || live.inWorldBossArena || live.inWb) return false;
+    if (state.txBusy) return false;
+    const bridge = window.__VLM_TOWER_EASE__;
+    if (!bridge || typeof bridge.ready !== 'function' || !bridge.ready()) return false;
+    state.towerEaseBusy = true;
+    try {
+      let st = await bridge.getStatus(false);
+      if (!st || !st.ok) {
+        state.towerEaseNextAt = now + 60000;
+        return false;
+      }
+      if (st.usedToday || st.paidSpent) {
+        state.towerEaseNextAt = now + 10 * 60000;
+        return false;
+      }
+      const easeActive = Boolean(st.ease && Number(st.ease.to) > 0 && (Number(st.towerBest) || 0) < Number(st.ease.to));
+      if (easeActive) {
+        state.towerEaseNextAt = now + 10 * 60000;
+        return false;
+      }
+      if (st.tokens <= 0) {
+        if (st.boughtToday || st.knb < st.kim) {
+          state.towerEaseNextAt = now + 10 * 60000;
+          return false;
+        }
+        const br = await bridge.buy();
+        if (!br || !br.ok) {
+          state.towerEaseNextAt = now + (br && br.reason === 'busy' ? 10000 : 10 * 60000);
+          return false;
+        }
+        log(`🎫 Đã mua 1 Lệnh Bài Hồi Tháp (-${st.kim} KNB)`);
+        await sleep(350);
+        st = await bridge.getStatus(true);
+        if (!st || !st.ok || st.tokens <= 0) {
+          state.towerEaseNextAt = now + 60000;
+          return false;
+        }
+      }
+      if (st.tokens > 0 && !st.usedToday) {
+        if (st.inTower || live.inTower) {
+          const actions = window.__VLM_GAME_ACTIONS__;
+          if (actions && typeof actions.exitTowerForWb === 'function') actions.exitTowerForWb();
+          else await withStealth(() => switchMode('farm'));
+          const deadline = Date.now() + 4000;
+          while (Date.now() < deadline) {
+            await sleep(250);
+            const cur = window.__VLM_GAME_STATE__?.read?.();
+            if (cur && !cur.inTower) break;
+          }
+          const afterExit = window.__VLM_GAME_STATE__?.read?.();
+          if (afterExit && afterExit.inTower) {
+            state.towerEaseNextAt = now + 3000;
+            return true;
+          }
+        }
+        const ur = await bridge.use();
+        if (ur && ur.ok) {
+          state.towerEaseNextAt = now + 10 * 60000;
+          log(`🗼 Đã dùng Lệnh Bài Hồi Tháp (tầng ${ur.from}–${ur.to} dễ như 1–${ur.floors || 500})`);
+          setAction(`Đã dùng LB Hồi Tháp (${ur.from}–${ur.to})`);
+          return true;
+        }
+        state.towerEaseNextAt = now + (ur && ur.reason === 'busy' ? 10000 : 60000);
+      }
+      return false;
+    } catch (_) {
+      state.towerEaseNextAt = now + 60000;
+      return false;
+    } finally {
+      state.towerEaseBusy = false;
+    }
+  }
+
   // ==================== MAIN LOOP ====================
   setInterval(async () => {
     if (state.exitingGame || state.loopRunning) return;
@@ -3125,7 +3206,7 @@
       window.__VLM_VA_CFG__ = {
         antiReflect: state.config.autopilot.vaAntiReflect !== false,
         switchSkill: state.config.autopilot.vaSwitchSkill !== false,
-        skillMode: ['auto', '1x', '3x'].includes(state.config.autopilot.vaReflectSkillMode) ? state.config.autopilot.vaReflectSkillMode : 'auto',
+        skillMode: ['auto', '1x', '3x', '150x'].includes(state.config.autopilot.vaReflectSkillMode) ? state.config.autopilot.vaReflectSkillMode : 'auto',
         autoRestore: state.config.autopilot.vaAutoRestore !== false
       };
       if (state.config.autopilot.enabled ||

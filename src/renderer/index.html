@@ -232,8 +232,8 @@
         </div>
 
         <div class="form-row">
-          <label>Giới hạn tầng Leo Tháp / ngày (0 = không giới hạn · mặc định 2000)</label>
-          <input type="number" id="apTowerDailyLimit" min="0" max="50000" value="2000" />
+          <label>Giới hạn tầng Leo Tháp / ngày (0 = không giới hạn · mặc định 500)</label>
+          <input type="number" id="apTowerDailyLimit" min="0" max="50000" value="500" />
         </div>
         <div class="form-row">
           <label>Khi đạt giới hạn tầng Tháp</label>
@@ -241,6 +241,9 @@
             <option value="farm">Chuyển sang Luyện công</option>
             <option value="keep">Vẫn giữ trong Tháp</option>
           </select>
+        </div>
+        <div class="checkbox-grid">
+          <label class="chk"><input type="checkbox" id="apAutoTowerEase" /> 🎫 Tự mua &amp; dùng Lệnh Bài Hồi Tháp (50 KNB · 500 tầng dễ/ngày)</label>
         </div>
         <div class="buff-cfg-list">
           <div class="buff-cfg-row">
@@ -252,7 +255,7 @@
         <div class="section-title">⛩️ Hỗ trợ Vượt Ải (Ải 27)</div>
         <div class="checkbox-grid">
           <label class="chk"><input type="checkbox" id="apVaAntiReflect" checked /> Chống phản dame Ải 27 (tắt Vô Hình Độc, chặn Đồng Hành phản dame, giữ nhịp)</label>
-          <label class="chk"><input type="checkbox" id="apVaSwitchSkill" checked /> Tự đổi chiêu về 1x / 3x khi vào Ải 27</label>
+          <label class="chk"><input type="checkbox" id="apVaSwitchSkill" checked /> Tự đổi chiêu về 1x / 3x / 150x khi vào Ải 27</label>
           <label class="chk"><input type="checkbox" id="apVaAutoRestore" checked /> Tự phục hồi skill &amp; aura khi sang Ải 28+ hoặc sau khi rời VA</label>
         </div>
         <div class="form-row">
@@ -261,6 +264,7 @@
             <option value="auto">Tự động thông minh (hút máu 3x / VĐ Khí 164↔153 / 1x)</option>
             <option value="1x">Chiêu 1x (an toàn)</option>
             <option value="3x">Chiêu 3x (sát thương)</option>
+            <option value="150x">Chiêu 150x (sát thương cao)</option>
           </select>
         </div>
 
