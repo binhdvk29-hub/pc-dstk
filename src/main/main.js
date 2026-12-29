@@ -38,10 +38,20 @@ function loadConfig() {
     const raw = fs.readFileSync(cfgPath, 'utf-8');
     const parsed = JSON.parse(raw);
     const merged = { ...fallback, ...parsed };
+    const needTower2000Migrate = !parsed.towerDailyLimit2000Migrated;
+    let didMigrateTower = needTower2000Migrate;
     const tabs = Array.from({ length: MAX_TAB_COUNT }, (_, i) => {
       const def = createDefaultTab(i);
       const saved = Array.isArray(parsed.tabs) ? parsed.tabs[i] : null;
       if (!saved) return def;
+      const mergedAp = {
+        ...def.autopilot,
+        ...(saved.autopilot || {})
+      };
+      if (needTower2000Migrate && Number(saved.autopilot?.towerDailyLimit) === 500) {
+        mergedAp.towerDailyLimit = 2000;
+        didMigrateTower = true;
+      }
       return {
         ...def,
         ...saved,
@@ -51,16 +61,17 @@ function loadConfig() {
         ultraLight: Boolean(saved.ultraLight),
         muted: Boolean(saved.muted),
         zoomPercent: Math.min(150, Math.max(30, Number(saved.zoomPercent) || 100)),
-        autopilot: {
-          ...def.autopilot,
-          ...(saved.autopilot || {})
-        }
+        autopilot: mergedAp
       };
     });
     merged.tabs = tabs;
     merged.tabCount = Math.min(MAX_TAB_COUNT, Math.max(1, Number(merged.tabCount) || 4));
     merged.fpsLimit = Number(merged.fpsLimit) === 60 ? 60 : 30;
     merged.disableGpu = Boolean(parsed.disableGpu);
+    merged.towerDailyLimit2000Migrated = true;
+    if (didMigrateTower) {
+      try { fs.writeFileSync(cfgPath, JSON.stringify(merged, null, 2), 'utf-8'); } catch {}
+    }
     return merged;
   } catch (err) {
     console.error('[Config] Lỗi đọc cấu hình, dùng mặc định:', err);

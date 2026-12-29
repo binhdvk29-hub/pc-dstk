@@ -950,10 +950,36 @@ window.__VLM_GAME_STATE__ = {
       inTransition: inTransition,
       inVa: inVaNow,
       inWorldBossArena: inWorldBossArena,
-      towerDailyCapped: Boolean(
-        window.__VLM_TOWER_DAILY_CAPPED__ &&
-        window.__VLM_TOWER_DAILY_CAPPED__.day === new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10)
-      ),
+      towerDailyCapped: Boolean((() => {
+        const __day = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+        const __cid = String((typeof o !== "undefined" && o && (o.characterId || o.name)) || "default");
+        if (window.__VLM_TOWER_DAILY_CAPPED__ && window.__VLM_TOWER_DAILY_CAPPED__.day === __day &&
+            (!window.__VLM_TOWER_DAILY_CAPPED__.cid || window.__VLM_TOWER_DAILY_CAPPED__.cid === __cid)) return true;
+        try {
+          const __raw = localStorage.getItem("vlm_tower_srv_cap_v1_" + __cid);
+          if (__raw) {
+            const __p = JSON.parse(__raw);
+            if (__p && __p.day === __day) { window.__VLM_TOWER_DAILY_CAPPED__ = __p; return true; }
+          }
+        } catch {}
+        return false;
+      })()),
+      towerDailyCapCount: Number((() => {
+        const __day = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+        const __cid = String((typeof o !== "undefined" && o && (o.characterId || o.name)) || "default");
+        if (window.__VLM_TOWER_DAILY_CAPPED__ && window.__VLM_TOWER_DAILY_CAPPED__.day === __day &&
+            (!window.__VLM_TOWER_DAILY_CAPPED__.cid || window.__VLM_TOWER_DAILY_CAPPED__.cid === __cid)) {
+          return Number(window.__VLM_TOWER_DAILY_CAPPED__.count) || 2000;
+        }
+        try {
+          const __raw = localStorage.getItem("vlm_tower_srv_cap_v1_" + __cid);
+          if (__raw) {
+            const __p = JSON.parse(__raw);
+            if (__p && __p.day === __day) return Number(__p.count) || 2000;
+          }
+        } catch {}
+        return 0;
+      })()),
       kps: Number(o.kps) || 0
     };
   }
@@ -1924,7 +1950,9 @@ window.__VLM_EXTRAS__ = {
   },
   inCombatInstance: function () {
     try {
-      return Boolean(typeof l !== "undefined" && l && (l.tower || l.dg || l.sat || l.battlefield));
+      const inVa = Boolean(typeof getVaMeta === "function" ? getVaMeta().inVa : (window.__VLM_GAME_STATE__?.getLive?.()?.inVa));
+      const inWb = Boolean(document.querySelector(".world-boss-native-hud") || document.querySelector(".world-boss-world"));
+      return Boolean((typeof l !== "undefined" && l && (l.tower || l.dg || l.sat || l.battlefield)) || inVa || inWb);
     } catch (_) {
       return false;
     }
@@ -2495,11 +2523,29 @@ var __vlmRestoreScrolls = function (saved) {
   // Hook B: Capture server's authoritative daily tower reward cap flag (both initial entry & mid-climb notice)
   const towerCapAnchor = 'if (Number.isSafeInteger(outcome.towerDailyCapped)) {';
   const towerCapRepl =
-    'if (Array.isArray(outcome.messages) && outcome.messages.some(function(msg){ return String(msg || "").indexOf("đã nhận thưởng lần đầu đủ") >= 0; })) {\n' +
-    '    try { window.__VLM_TOWER_DAILY_CAPPED__ = { count: 2000, day: new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10), at: Date.now() }; } catch {}\n' +
+    'const __capMsg = Array.isArray(outcome.messages) ? outcome.messages.find(function(msg){ return String(msg || "").indexOf("đã nhận thưởng lần đầu đủ") >= 0; }) : "";\n' +
+    '  if (__capMsg) {\n' +
+    '    try {\n' +
+    '      const __day = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);\n' +
+    '      const __cid = String((typeof o !== "undefined" && o && (o.characterId || o.name)) || "default");\n' +
+    '      const __m = String(__capMsg).match(/đã nhận thưởng lần đầu đủ\\s*([\\d.,]+)/i);\n' +
+    '      const __parsedCap = __m ? Number(__m[1].replace(/[.,]/g, "")) : 0;\n' +
+    '      const __rec = { cid: __cid, count: (__parsedCap > 0 ? __parsedCap : 2000), day: __day, at: Date.now() };\n' +
+    '      window.__VLM_TOWER_DAILY_CAPPED__ = __rec;\n' +
+    '      localStorage.setItem("vlm_tower_srv_cap_v1_" + __cid, JSON.stringify(__rec));\n' +
+    '    } catch {}\n' +
     '  }\n' +
     '  if (Number.isSafeInteger(outcome.towerDailyCapped)) {\n' +
-    '    try { window.__VLM_TOWER_DAILY_CAPPED__ = { count: outcome.towerDailyCapped, day: new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10), at: Date.now() }; } catch {}';
+    '    try {\n' +
+    '      const __cap = Number(outcome.towerDailyCapped);\n' +
+    '      if (__cap > 0) {\n' +
+    '        const __day = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);\n' +
+    '        const __cid = String((typeof o !== "undefined" && o && (o.characterId || o.name)) || "default");\n' +
+    '        const __rec = { cid: __cid, count: __cap, day: __day, at: Date.now() };\n' +
+    '        window.__VLM_TOWER_DAILY_CAPPED__ = __rec;\n' +
+    '        localStorage.setItem("vlm_tower_srv_cap_v1_" + __cid, JSON.stringify(__rec));\n' +
+    '      }\n' +
+    '    } catch {}';
   if (patched.includes(towerCapAnchor)) {
     patched = patched.replace(towerCapAnchor, () => towerCapRepl);
   }
@@ -2667,15 +2713,28 @@ var __vlmRestoreScrolls = function (saved) {
       var targetMode=prevMode||"farm";
       var ga=window.__VLM_GAME_ACTIONS__;
       var todayKey=new Date(Date.now()+7*3600000).toISOString().slice(0,10);
-      var capped=Boolean(window.__VLM_TOWER_DAILY_CAPPED__&&window.__VLM_TOWER_DAILY_CAPPED__.day===todayKey);
+      var keepAfterLimit=Boolean(window.__VLM_TOWER_KEEP_AFTER_LIMIT__);
+      var cidKey=String((typeof o!=="undefined"&&o&&(o.characterId||o.name))||"default");
+      var capped=Boolean(window.__VLM_TOWER_DAILY_CAPPED__&&window.__VLM_TOWER_DAILY_CAPPED__.day===todayKey&&(!window.__VLM_TOWER_DAILY_CAPPED__.cid||window.__VLM_TOWER_DAILY_CAPPED__.cid===cidKey));
+      if(!capped){
+        try{
+          var rawCap=localStorage.getItem("vlm_tower_srv_cap_v1_"+cidKey);
+          if(rawCap){
+            var parsedCap=JSON.parse(rawCap);
+            if(parsedCap&&parsedCap.day===todayKey){window.__VLM_TOWER_DAILY_CAPPED__=parsedCap;capped=true;}
+          }
+        }catch(e){}
+      }
       var restoreAfterLeave=function(){
         if(window.__VLM_SAVED_AUTO_MAP__!==undefined&&typeof o!=="undefined"&&o){
           o.autoMap=Boolean(window.__VLM_SAVED_AUTO_MAP__);
           delete window.__VLM_SAVED_AUTO_MAP__;
         }
-        if(targetMode==="tower"&&!capped&&typeof l!=="undefined"&&l&&!l.tower){
+        if(targetMode==="tower"&&(keepAfterLimit||!capped)&&typeof l!=="undefined"&&l&&!l.tower){
           if(typeof o!=="undefined"&&o&&o.mode!=="tower"&&typeof rg==="function")try{rg("tower");}catch(e){}
           else if(typeof A2==="function")try{A2();}catch(e){}
+        }else if(targetMode==="tower"&&capped&&!keepAfterLimit&&typeof o!=="undefined"&&o&&o.mode==="tower"&&typeof rg==="function"){
+          try{rg("farm");}catch(e){}
         }else if(targetMode==="quest"&&typeof o!=="undefined"&&o&&o.mode!=="quest"&&typeof rg==="function"){
           try{rg("quest");}catch(e){}
         }

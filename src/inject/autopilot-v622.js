@@ -33,7 +33,7 @@
         farmAlt: 0,
         mainSkillName: '',
         towerKiteMode: 'auto',
-        towerDailyLimit: 0,
+        towerDailyLimit: 2000,
         towerAfterLimitMode: 'farm',
         towerAntiStuck: false,
         towerStuckCooldownMin: 10,
@@ -869,7 +869,7 @@
   }
 
   function isInCombatInstance(live) {
-    return Boolean(live && (live.inTower || live.inDg || live.inSat || live.inBattlefield));
+    return Boolean(live && (live.inTower || live.inDg || live.inSat || live.inBattlefield || live.inVa || live.inWorldBossArena));
   }
 
   async function runWithTxLock(fn, cooldownMs = 2500) {
@@ -1851,10 +1851,11 @@
                 writeWbPrev('');
                 state.lastMapCheckAt = 0;
                 if (prevM && ['farm', 'tower', 'quest'].includes(prevM)) {
+                  const curTodayCnt = Number(state.towerTodayCount) || 0;
                   const towerCapBlocked = Boolean(
                     prevM === 'tower' && ap.towerAfterLimitMode !== 'keep' && (
                       live?.towerDailyCapped === true ||
-                      (Number(ap.towerDailyLimit) > 0 && (Number(live?.towerToday) || 0) >= Number(ap.towerDailyLimit)) ||
+                      (Number(ap.towerDailyLimit) > 0 && curTodayCnt >= Number(ap.towerDailyLimit)) ||
                       (ap.towerAntiStuck && state.towerStuckUntil > now)
                     )
                   );
@@ -2022,7 +2023,8 @@
               if (state.buffNeedsTown) {
                 await waitTxIdle(3500);
                 state.txCooldownUntil = 0;
-                try { state.lastBuffUseAt = {}; state.lastBuffBuyAt = {}; await checkBuffsAuto(); state.buffNeedsTown = false; } catch (_) {}
+                try { state.lastBuffUseAt = {}; state.lastBuffBuyAt = {}; await checkAutoUseBuffs(); } catch (_) {}
+                finally { state.buffNeedsTown = false; }
               }
               if (ap.doDailyGifts && (!live?.qua || live.qua.login > 0 || live.qua.lvms > 0 || live.qua.chest > 0)) {
                 await waitTxIdle(3500);
@@ -2096,9 +2098,15 @@
         if (!state.stuckInTownSince) state.stuckInTownSince = now;
         if (now - state.stuckInTownSince >= 4000 && !isGameTxBusy() &&
             window.__VLM_TOWN_RUNNER__ && typeof window.__VLM_TOWN_RUNNER__.confirmReturn === 'function') {
+          const wdLim = Math.max(0, Math.floor(Number(ap.towerDailyLimit) || 0));
+          const wdCnt = Number(state.towerTodayCount) || 0;
+          const wdTowerReached = Boolean(
+            ap.towerAfterLimitMode !== 'keep' &&
+            (live.towerDailyCapped === true || (wdLim > 0 && wdCnt >= wdLim))
+          );
           const wantRet = (ap.doQuestHelper && ((live.dtToday < (live.dtLimit || 40)) || questExtrasPending(live, now)))
             ? 'quest'
-            : ((ap.afterDailyMode === 'tower' && ap.towerAfterLimitMode !== 'keep' && live.towerDailyCapped !== true && !(ap.towerAntiStuck && state.towerStuckUntil > now)) ? 'tower' : 'farm');
+            : ((ap.afterDailyMode === 'tower' && !wdTowerReached && !(ap.towerAntiStuck && state.towerStuckUntil > now)) ? 'tower' : 'farm');
           const wr = await window.__VLM_TOWN_RUNNER__.confirmReturn(wantRet, 6).catch(() => null);
           if (wr && wr.returned) {
             state.stuckInTownSince = 0;
@@ -2439,7 +2447,10 @@
       }
       const effectiveBest = td ? Math.max(liveTowerBest, td.maxBest) : liveTowerBest;
       const towerTodayCount = (td && effectiveBest >= td.startFloor) ? (effectiveBest - td.startFloor) : 0;
+      state.towerTodayCount = towerTodayCount;
+      window.__VLM_TOWER_KEEP_AFTER_LIMIT__ = (ap.towerAfterLimitMode === 'keep');
       const towerDailyLimit = Math.max(0, Math.floor(Number(ap.towerDailyLimit) || 0));
+      const towerDisplayLimit = towerDailyLimit > 0 ? towerDailyLimit : (Number(live?.towerDailyCapCount) || 2000);
       const reachedTowerDailyLimit = Boolean(
         ap.afterDailyMode === 'tower' &&
         ap.towerAfterLimitMode !== 'keep' &&
@@ -2517,7 +2528,7 @@
               await withStealth(() => switchMode('farm'));
             }
             setAction(reachedTowerDailyLimit
-              ? `Đủ ${towerTodayCount}/${towerDailyLimit}t Tháp · chuyển Luyện công...`
+              ? `Đủ ${towerTodayCount}/${towerDisplayLimit}t Tháp · chuyển Luyện công...`
               : `Rút khỏi Tháp (nghỉ ${towerCdRemMin}p)...`);
             return;
           }
@@ -2531,7 +2542,7 @@
           }
         }
         const towerSuffix = reachedTowerDailyLimit
-          ? ` · Đủ ${towerTodayCount}/${towerDailyLimit}t Tháp`
+          ? ` · Đủ ${towerTodayCount}/${towerDisplayLimit}t Tháp`
           : ((ap.afterDailyMode === 'tower' && inTowerCooldown) ? ` · Nghỉ Tháp ${towerCdRemMin}p` : '');
         if (currentMode !== 'farm') {
           if (now - state.lastModeSwitchAt > 6000 && !overlayBusy) {
@@ -2617,7 +2628,8 @@
     const ap = state.config.autopilot;
     const anyActive = ap.autoUseTtsp || ap.autoUseTt || ap.autoUseQht || ap.autoBuyTtsp || ap.autoBuyTt || ap.autoBuyQht;
     if (!anyActive || state.buffBusy) return;
-    if (state.inWeeklyBoss || readLiveGameState(null)?.inWb) return;
+    const lvBuf = readLiveGameState(null);
+    if (state.inWeeklyBoss || lvBuf?.inWb || lvBuf?.inVa || lvBuf?.inWorldBossArena) return;
     if (!isInGame()) return;
     const bridge = window.__VLM_GAME_BUFFS__;
     if (!bridge || typeof bridge.getState !== 'function' || typeof bridge.useBuffBottle !== 'function') return;
@@ -2744,7 +2756,8 @@
     if (isManualPaused()) return;
     const ap = state.config.autopilot;
     if (!(ap.evChristmasCheckIn || ap.evChristmasEscort || ap.evChristmasBoss || ap.evChristmasTree)) return;
-    if (state.inWeeklyBoss || readLiveGameState(null)?.inWb) return;
+    const lvBuf = readLiveGameState(null);
+    if (state.inWeeklyBoss || lvBuf?.inWb || lvBuf?.inVa || lvBuf?.inWorldBossArena) return;
     if (state.christmasBusy || state.txBusy || Date.now() < state.txCooldownUntil || state.exitingGame || !isInGame() || isGameTxBusy()) return;
 
     const nowWall = Date.now();
@@ -2901,7 +2914,8 @@
     if (isManualPaused()) return;
     const ap = state.config.autopilot;
     if (!ap.autoRewards || state.rewardsBusy || state.exitingGame || !isInGame()) return;
-    if (state.inWeeklyBoss || readLiveGameState(null)?.inWb) return;
+    const lvBuf = readLiveGameState(null);
+    if (state.inWeeklyBoss || lvBuf?.inWb || lvBuf?.inVa || lvBuf?.inWorldBossArena) return;
     const nowWall = Date.now();
     if (nowWall < state.rewardsNextAt) return;
     const bridge = window.__VLM_EXTRAS__;

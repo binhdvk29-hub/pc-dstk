@@ -1160,7 +1160,10 @@
     apMainSkill.value = ap.mainSkillName || '';
     apTargetPriority.value = ap.targetPriority || 'near';
     apTowerKite.value = ap.towerKiteMode || 'auto';
-    if (apTowerDailyLimit) apTowerDailyLimit.value = String(Math.min(50000, Math.max(0, Math.floor(Number(ap.towerDailyLimit) || 0))));
+    if (apTowerDailyLimit) {
+      const rawLim = ap.towerDailyLimit === undefined || ap.towerDailyLimit === null || ap.towerDailyLimit === '' ? 2000 : Number(ap.towerDailyLimit);
+      apTowerDailyLimit.value = String(Math.min(50000, Math.max(0, Math.floor(Number.isFinite(rawLim) ? rawLim : 2000))));
+    }
     if (apTowerAfterLimit) apTowerAfterLimit.value = ap.towerAfterLimitMode === 'keep' ? 'keep' : 'farm';
     if (apTowerAntiStuck) apTowerAntiStuck.checked = Boolean(ap.towerAntiStuck);
     if (apTowerStuckCd) apTowerStuckCd.value = String(Math.min(180, Math.max(2, Math.floor(Number(ap.towerStuckCooldownMin) || 10))));
@@ -1234,7 +1237,11 @@
       mainSkillName: apMainSkill.value,
       targetPriority: apTargetPriority.value || 'near',
       towerKiteMode: apTowerKite.value,
-      towerDailyLimit: Math.min(50000, Math.max(0, Math.floor(Number(apTowerDailyLimit?.value) || 0))),
+      towerDailyLimit: (() => {
+        const v = apTowerDailyLimit?.value;
+        const n = (v === undefined || v === null || v === '') ? 2000 : Number(v);
+        return Math.min(50000, Math.max(0, Math.floor(Number.isFinite(n) ? n : 2000)));
+      })(),
       towerAfterLimitMode: apTowerAfterLimit?.value === 'keep' ? 'keep' : 'farm',
       towerAntiStuck: Boolean(apTowerAntiStuck?.checked),
       towerStuckCooldownMin: Math.min(180, Math.max(2, Math.floor(Number(apTowerStuckCd?.value) || 10))),
