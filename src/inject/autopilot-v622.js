@@ -189,6 +189,10 @@
     vaRunsNextAt: 0
   };
 
+  const EV_GH_CUTOVER_MS = 1798736400000; // 2027-01-01T00:00:00+07:00
+  const EV_GH_OPEN_MS = 1798765200000;    // 2027-01-01T08:00:00+07:00
+  const EV_GH_GATE_END_MS = 1798822800000; // 2027-01-02T00:00:00+07:00
+
   function getVnDayKey() {
     const d = new Date(Date.now() + 7 * 3600000);
     return `${d.getUTCFullYear()}-${d.getUTCMonth() + 1}-${d.getUTCDate()}`;
@@ -2900,10 +2904,6 @@
     const jitter = (Number(state.config.tabIndex) || 0) * 900 + Math.floor(Math.random() * 2500);
     return clamped + jitter;
   }
-
-  const EV_GH_CUTOVER_MS = 1798736400000; // 2027-01-01T00:00:00+07:00
-  const EV_GH_OPEN_MS = 1798765200000;    // 2027-01-01T08:00:00+07:00
-  const EV_GH_GATE_END_MS = 1798822800000; // 2027-01-02T00:00:00+07:00
 
   function getEvNowMs() {
     return Date.now() + (Number(state.ghServerOffsetMs) || 0);

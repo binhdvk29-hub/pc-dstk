@@ -935,7 +935,7 @@
           const wv = webviewMap.get(i);
           if (wv) wv.executeJavaScript('try{if(window.__VLM_PC_BRIDGE__)window.__VLM_PC_BRIDGE__.updateConfig({autopilot:{evGhGateUnlocked:true}})}catch(e){}').catch(() => {});
         }
-        await saveConfig?.().catch?.(() => {});
+        await window.vlmAPI.saveConfig(config).catch(() => {});
         renderMainPcEvSeedGateBanner();
       };
     }
