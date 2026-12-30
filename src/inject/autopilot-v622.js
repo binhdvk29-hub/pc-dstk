@@ -158,6 +158,7 @@
     wbRetryWaitUntil: 0,
     wbFailCount: 0,
     inWeeklyBoss: false,
+    gbUnknownSince: 0,
     autoLevelFallback: null,
     lastMapCheckAt: 0,
     lastModeSwitchAt: 0,
@@ -875,10 +876,29 @@
   }
 
   function wantHuntFieldGoldBoss(live, ap) {
-    if (!ap || ap.doFieldGoldBoss === false) return false;
-    if ((Number(live?.lvl) || 0) < 90) return false;
+    if (!ap || ap.doFieldGoldBoss === false || (Number(live?.lvl) || 0) < 90) {
+      state.gbUnknownSince = 0;
+      return false;
+    }
     const gb = live?.goldBoss;
-    if (gb && (gb.done || gb.wait === 'new' || gb.wait === 'weak')) return false;
+    if (gb && (gb.done || gb.wait === 'new' || gb.wait === 'weak')) {
+      state.gbUnknownSince = 0;
+      return false;
+    }
+    if (gb && gb.known) {
+      state.gbUnknownSince = 0;
+      return true;
+    }
+    if (state.gbUnknownSince > 0 && Date.now() - state.gbUnknownSince >= 45000) {
+      return false;
+    }
+    const onFieldNow = Boolean(
+      live && !live.town && !live.inTower && !live.inDg && !live.inSat &&
+      !live.dead && !live.inWorldBossArena && !live.inVa && !live.inBattlefield
+    );
+    if (onFieldNow && !state.gbUnknownSince) {
+      state.gbUnknownSince = Date.now();
+    }
     return true;
   }
 
@@ -2537,6 +2557,8 @@
               const etRes = actionsTower.enterTower();
               if (etRes && etRes.ok) {
                 setAction('Chuyển chế độ: Leo Tháp');
+              } else if (etRes && !etRes.ok) {
+                setAction(`Chờ vào Tháp (${etRes.reason || 'busy'})`);
               }
             } else if (!overlayBusy) {
               state.lastModeSwitchAt = now;
