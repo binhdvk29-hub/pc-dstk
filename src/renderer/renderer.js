@@ -872,6 +872,85 @@
       : `<span class="ev-pill">🐉 Boss HK Thế Giới (12h &amp; 22h): <span class="ev-gold">${formatBuffShort(wbHk.waitSec)}</span></span>`;
     const summaryRight = `Online: <span class="ev-gold">${onlineCnt}/${config.tabCount}</span> • Còn DT: <span class="ev-gold">${dtRemCnt}</span> • Còn PB: <span class="ev-gold">${dgRemCnt}</span>${recTotal > 0 ? ` • Phục hồi: <span class="ev-gold">↻${recTotal}</span>` : ''}`;
     bar.innerHTML = `<div class="ev-left">${hkHtml}</div><div class="ev-right">${summaryRight}</div>`;
+    renderMainPcEvSeedGateBanner();
+  }
+
+  const EV_GH_CUTOVER_MS = 1798736400000; // 2027-01-01T00:00:00+07:00
+  const EV_GH_OPEN_MS = 1798765200000;    // 2027-01-01T08:00:00+07:00
+  const EV_GH_GATE_END_MS = 1798822800000; // 2027-01-02T00:00:00+07:00
+
+  function isMainPcGhCutoverActive() {
+    return Date.now() >= EV_GH_CUTOVER_MS;
+  }
+
+  function syncMainPcEvSectionVisibility() {
+    const active = isMainPcGhCutoverActive();
+    const xmasEl = document.getElementById('evChristmasSection');
+    const ghEl = document.getElementById('evGoldenHarvestSection');
+    if (xmasEl) xmasEl.classList.toggle('hidden', active);
+    if (ghEl) ghEl.classList.toggle('hidden', !active);
+  }
+
+  function renderMainPcEvSeedGateBanner() {
+    const el = document.getElementById('evSeedGateBanner');
+    if (!el) return;
+    const nowMs = Date.now();
+    if (nowMs < EV_GH_CUTOVER_MS || nowMs >= EV_GH_GATE_END_MS) {
+      el.style.display = 'none';
+      el.classList.add('hidden');
+      return;
+    }
+    const lockedTabs = [];
+    for (let i = 0; i < config.tabCount; i++) {
+      const tab = config.tabs[i];
+      const tel = telemetryMap.get(i);
+      if (tab?.autopilot?.evGhGateUnlocked !== true && tel?.evGateLocked !== false) {
+        lockedTabs.push(i);
+      }
+    }
+    if (lockedTabs.length === 0) {
+      el.style.display = 'none';
+      el.classList.add('hidden');
+      return;
+    }
+    const remMs = Math.max(0, EV_GH_OPEN_MS - nowMs);
+    const h = Math.floor(remMs / 3600000);
+    const m = Math.floor((remMs % 3600000) / 60000);
+    const statusTag = nowMs < EV_GH_OPEN_MS
+      ? `⏳ Còn ${h}h${String(m).padStart(2, '0')}p tới 08:00`
+      : '🌱 Đã qua 08:00 — Đang chờ bạn Gieo cây';
+    el.classList.remove('hidden');
+    el.style.display = 'flex';
+    el.innerHTML = `
+      <div>🔒 <b>${statusTag}</b> · Đợi 8h, sau khi bạn Gieo cây, các chức năng sẽ mở lại, để các bạn không bỏ lỡ nhiệm vụ EV <span style="color:#fde68a">(${lockedTabs.length} tab đang tạm khóa chỉ Luyện Công)</span></div>
+      <div style="display:flex;gap:6px;">
+        <button type="button" id="btnUnlockGhAll" class="btn-gold" style="padding:3px 10px;font-size:11px;">🔓 Mở khóa ngay</button>
+      </div>
+    `;
+    const unlockBtn = document.getElementById('btnUnlockGhAll');
+    if (unlockBtn) {
+      unlockBtn.onclick = async () => {
+        for (let i = 0; i < config.tabCount; i++) {
+          if (config.tabs[i]?.autopilot) config.tabs[i].autopilot.evGhGateUnlocked = true;
+          const wv = webviewMap.get(i);
+          if (wv) wv.executeJavaScript('try{if(window.__VLM_PC_BRIDGE__)window.__VLM_PC_BRIDGE__.updateConfig({autopilot:{evGhGateUnlocked:true}})}catch(e){}').catch(() => {});
+        }
+        await saveConfig?.().catch?.(() => {});
+        renderMainPcEvSeedGateBanner();
+      };
+    }
+  }
+
+  if (typeof setInterval === 'function') {
+    let _lastGhCut = isMainPcGhCutoverActive();
+    setInterval(() => {
+      const cur = isMainPcGhCutoverActive();
+      if (cur !== _lastGhCut) {
+        _lastGhCut = cur;
+        syncMainPcEvSectionVisibility();
+      }
+      renderMainPcEvSeedGateBanner();
+    }, 15000);
   }
 
   function startTelemetryLoop() {
@@ -1197,6 +1276,44 @@
     evChristmasEscort.checked = Boolean(ap.evChristmasEscort);
     evChristmasBoss.checked = Boolean(ap.evChristmasBoss);
     evChristmasTree.checked = Boolean(ap.evChristmasTree);
+    syncMainPcEvSectionVisibility();
+    const gh = telemetryMap.get(activeAutoModalTab)?.ghSummary || null;
+    const ghStatusEl = document.getElementById('evGhLiveStatus');
+    if (ghStatusEl) {
+      ghStatusEl.innerHTML = gh && gh.hasTree
+        ? `🌳 Cây cấp <b>${gh.treeLevel}</b> · Chín <b>${gh.cycles}/${gh.maxCycles}</b> đợt · NV: <b>${gh.tasksClaimed}/${gh.tasksPerDay}</b>`
+        : (gh ? `🌳 Trạng thái: <b>${escapeHtml(gh.phase || 'chờ')}</b> (chưa gieo cây)` : 'Sẽ tự đồng bộ trạng thái EV khi acc vào game.');
+    }
+    const ghHarvestEl = document.getElementById('evGhHarvestEnabled');
+    if (ghHarvestEl) ghHarvestEl.checked = Boolean(ap.evGhHarvestEnabled);
+    const ghModeEl = document.getElementById('evGhHarvestMode');
+    if (ghModeEl) ghModeEl.value = ap.evGhHarvestMode === 'knb' ? 'knb' : 'free';
+    const ghWaitEl = document.getElementById('evGhFreeWaitFull');
+    if (ghWaitEl) ghWaitEl.checked = Boolean(ap.evGhFreeWaitFull);
+    const ghFbEl = document.getElementById('evGhKnbFallbackFree');
+    if (ghFbEl) ghFbEl.checked = ap.evGhKnbFallbackFree !== false;
+    const ghTasksEl = document.getElementById('evGhAutoTasks');
+    if (ghTasksEl) ghTasksEl.checked = Boolean(ap.evGhAutoTasks);
+    const ghUpEl = document.getElementById('evGhAutoUpgrade');
+    if (ghUpEl) ghUpEl.checked = Boolean(ap.evGhAutoUpgrade);
+    const ghRareEl = document.getElementById('evGhUpgradeUseRare');
+    if (ghRareEl) ghRareEl.checked = Boolean(ap.evGhUpgradeUseRare);
+    const tiersBox = document.getElementById('evGhKnbTiersBox');
+    if (tiersBox) {
+      const ticked = new Set(Array.isArray(ap.evGhKnbTiers) ? ap.evGhKnbTiers.map(Number) : []);
+      const specials = Array.isArray(gh?.specials) ? gh.specials : [];
+      tiersBox.innerHTML = specials.length > 0
+        ? specials.map((t) => `<label class="chk"><input type="checkbox" class="ev-gh-tier-ck" value="${t.kim}" ${ticked.has(Number(t.kim)) ? 'checked' : ''} /> ${Number(t.kim).toLocaleString('vi-VN')} KNB (${t.shard}% mảnh)</label>`).join('')
+        : '<span style="color:#94a3b8;font-size:11px;">Đang chờ server trả danh sách mốc KNB...</span>';
+    }
+    const shardSel = document.getElementById('evGhKnbShard');
+    if (shardSel) {
+      const shards = Array.isArray(gh?.choicesShards) ? gh.choicesShards : [];
+      const curShard = String(ap.evGhKnbShard || '').trim();
+      const opts = ['<option value="">-- Chọn món HKMP --</option>', ...shards.map((nm) => `<option value="${escapeHtml(nm)}" ${curShard === nm ? 'selected' : ''}>${escapeHtml(nm)}</option>`)];
+      if (curShard && !shards.includes(curShard)) opts.push(`<option value="${escapeHtml(curShard)}" selected>${escapeHtml(curShard)}</option>`);
+      shardSel.innerHTML = opts.join('');
+    }
     apAutoRewards.checked = Boolean(ap.autoRewards);
     apAssassinBoat.checked = ap.doAssassinBoat !== false;
     apAutoLdt.checked = ap.autoUseLdt !== false;
@@ -1278,6 +1395,16 @@
       evChristmasEscort: evChristmasEscort.checked,
       evChristmasBoss: evChristmasBoss.checked,
       evChristmasTree: evChristmasTree.checked,
+      evGhHarvestEnabled: Boolean(document.getElementById('evGhHarvestEnabled')?.checked),
+      evGhHarvestMode: document.getElementById('evGhHarvestMode')?.value === 'knb' ? 'knb' : 'free',
+      evGhFreeWaitFull: Boolean(document.getElementById('evGhFreeWaitFull')?.checked),
+      evGhKnbTiers: Array.from(document.querySelectorAll('.ev-gh-tier-ck:checked')).map((el) => Number(el.value)).filter((n) => n > 0),
+      evGhKnbShard: String(document.getElementById('evGhKnbShard')?.value || '').trim(),
+      evGhKnbFallbackFree: document.getElementById('evGhKnbFallbackFree') ? Boolean(document.getElementById('evGhKnbFallbackFree').checked) : true,
+      evGhAutoTasks: Boolean(document.getElementById('evGhAutoTasks')?.checked),
+      evGhAutoUpgrade: Boolean(document.getElementById('evGhAutoUpgrade')?.checked),
+      evGhUpgradeUseRare: Boolean(document.getElementById('evGhUpgradeUseRare')?.checked),
+      evGhGateUnlocked: Boolean(prevAp.evGhGateUnlocked),
       autoRewards: apAutoRewards.checked,
       doAssassinBoat: apAssassinBoat.checked,
       autoUseLdt: apAutoLdt.checked,
@@ -1398,8 +1525,16 @@
       }
       const spentMap = new Map(), earnedMap = new Map(), shardMap = new Map();
       let spentTotal = 0, earnedTotal = 0, shardTotal = 0, towerToday = 0, towerLimit = 500, towerBest = 0;
+      let vaFree = 0, vaFreeLimit = 0, vaPaid = 0, vaPaidLimit = 0, vaRunsCnt = 0;
       const bossRows = [];
       for (const r of reports) {
+        if (r.vaRuns && typeof r.vaRuns === 'object') {
+          vaFree += Number(r.vaRuns.free) || 0;
+          vaFreeLimit += Number(r.vaRuns.freeLimit) || 0;
+          vaPaid += Number(r.vaRuns.paid) || 0;
+          vaPaidLimit += Number(r.vaRuns.paidLimit) || 0;
+          vaRunsCnt++;
+        }
         spentTotal += Number(r.knbSpent?.total) || 0;
         for (const it of (r.knbSpent?.items || [])) spentMap.set(it.source, (spentMap.get(it.source) || 0) + (Number(it.amount) || 0));
         earnedTotal += Number(r.knbEarned?.total) || 0;
@@ -1427,11 +1562,15 @@
       const towerTxt = scope === 'ALL'
         ? `Tổng <b>+${fmtN(towerToday)}</b> tầng (${reports.length} tab) · Kỷ lục cao nhất: <b>${fmtN(towerBest)}</b>`
         : `<b>${fmtN(towerToday)}/${fmtN(towerLimit)}</b> tầng · Kỷ lục: <b>${fmtN(towerBest)}</b>`;
+      const vaRunsTxt = vaRunsCnt > 0
+        ? `Free <b>${fmtN(vaFree)}/${fmtN(vaFreeLimit)}</b> · KNB <b>${fmtN(vaPaid)}/${fmtN(vaPaidLimit)}</b>`
+        : '<span style="color:#94a3b8">chưa có dữ liệu</span>';
       panel.innerHTML = `
         <div style="color:#fcd34d;margin-bottom:4px;font-weight:bold">${scopeLabel}</div>
         <div>💸 KNB sử dụng: <b style="color:#f87171">${fmtN(spentTotal)}</b> <span style="color:#94a3b8">(${fmtBd(spentMap)})</span></div>
         <div>💰 KNB kiếm được: <b style="color:#4ade80">${fmtN(earnedTotal)}</b> <span style="color:#94a3b8">(${fmtBd(earnedMap)})</span></div>
         <div>🗼 Số tầng Tháp đã leo / kỷ lục: ${towerTxt}</div>
+        <div>⛩️ Vượt Ải hôm nay: ${vaRunsTxt}</div>
         <div>🧩 Mảnh HKMP kiếm được: <b style="color:#fde68a">${fmtN(shardTotal)} mảnh</b> <span style="color:#94a3b8">— ${shardTxt}</span></div>
         <div>🐉 Boss HK đã ăn: ${bossRows.length ? bossRows.join(' | ') : '12h: -; 22h: -'}</div>
       `;

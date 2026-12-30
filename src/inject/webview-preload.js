@@ -2317,6 +2317,99 @@ window.__VLM_CHRISTMAS__ = {
   }
 };
 
+window.__VLM_GOLDEN_HARVEST__ = {
+  getContext: function () {
+    const auth = window.localGameAuth;
+    const storage = window.localGameStorage;
+    if (!auth || !auth.user || auth.user.id == null || !storage || typeof o === "undefined" || !o || !o.characterId || typeof m0 !== "number") {
+      return { ok: false, reason: "not_ready" };
+    }
+    if (typeof localTradeApi !== "function" || typeof localTradePost !== "function") {
+      return { ok: false, reason: "no_api" };
+    }
+    const modal = document.getElementById("modal");
+    const panelOpen = Boolean(document.getElementById("goldenHarvestPanel") && modal && !modal.classList.contains("hidden"));
+    const rewardBusy = Boolean(
+      (typeof localRewardBusy !== "undefined" && localRewardBusy) ||
+      (typeof localRewardPending === "function" && localRewardPending()) ||
+      storage.frozen
+    );
+    return {
+      ok: true,
+      slot: m0,
+      accountId: auth.user.id,
+      generation: storage.generation,
+      characterId: o.characterId,
+      charName: String(o.name || ""),
+      knb: Math.max(0, Math.trunc(Number(o.knb) || 0)),
+      panelOpen: panelOpen,
+      rewardBusy: rewardBusy
+    };
+  },
+  fetchState: async function () {
+    const ctx = this.getContext();
+    if (!ctx.ok) return ctx;
+    try {
+      const data = await localTradeApi("/api/events/golden-harvest/state");
+      if (!data || typeof data.phase !== "string" || !Number.isSafeInteger(data.serverNow)) {
+        return { ok: false, reason: "invalid_state" };
+      }
+      return { ok: true, state: data, slot: ctx.slot, characterId: ctx.characterId, knb: ctx.knb, receivedAt: Date.now() };
+    } catch (err) {
+      return { ok: false, error: String(err && err.message ? err.message : err) };
+    }
+  },
+  runAction: async function (action, fields, seasonId) {
+    const ctx = this.getContext();
+    if (!ctx.ok) return ctx;
+    if (ctx.panelOpen) return { ok: false, reason: "panel_open" };
+    if (window.__vlmGhActionBusy) return { ok: false, reason: "busy" };
+    window.__vlmGhActionBusy = true;
+    try {
+      const done = await localTradePost("/api/events/golden-harvest/action", {
+        seasonId: seasonId,
+        accountId: ctx.accountId,
+        generation: ctx.generation,
+        slot: ctx.slot,
+        characterId: ctx.characterId,
+        action: action,
+        ...(fields || {})
+      });
+      return { ok: true, state: done && done.state ? done.state : null, result: done && done.result ? done.result : null };
+    } catch (err) {
+      return { ok: false, error: String(err && err.message ? err.message : err) };
+    } finally {
+      window.__vlmGhActionBusy = false;
+    }
+  },
+  runSynced: async function (subUrl, fields, seasonId) {
+    const ctx = this.getContext();
+    if (!ctx.ok) return ctx;
+    if (ctx.panelOpen) return { ok: false, reason: "panel_open" };
+    if (ctx.rewardBusy || typeof localRewardAction !== "function") return { ok: false, reason: "reward_busy" };
+    if (window.__vlmGhActionBusy) return { ok: false, reason: "busy" };
+    window.__vlmGhActionBusy = true;
+    try {
+      localRewardAction.lastError = "";
+      const done = await localRewardAction("/api/events/golden-harvest/" + subUrl, {
+        seasonId: seasonId,
+        slot: ctx.slot,
+        characterId: ctx.characterId,
+        action: subUrl,
+        ...(fields || {})
+      });
+      if (!done) {
+        return { ok: false, error: String(localRewardAction.lastError || "synced_failed") };
+      }
+      return { ok: true, state: done.state || null, result: done.result || null };
+    } catch (err) {
+      return { ok: false, error: String(err && err.message ? err.message : err) };
+    } finally {
+      window.__vlmGhActionBusy = false;
+    }
+  }
+};
+
 var __vlmClearU3 = function () {
   if (typeof U3 !== "undefined" && U3 && U3.size) {
     for (const c of U3.values()) {
@@ -2845,18 +2938,20 @@ var __vlmRestoreScrolls = function (saved) {
           const rawW = localStorage.getItem("vlm_daily_wb_v1_" + cid);
           if (rawW) { const p = JSON.parse(rawW); if (p && p.day === vnDate && p.slots && typeof p.slots === "object") for (const k of Object.keys(p.slots)) { const v = p.slots[k]; if (v && Number(v.rank) > 0) putWb(k, v.rank, v.damage, v.source || "live", v.at); } }
         } catch {}
-        let kimEntries = [], mailEntries = [], teStatus = null, wbStatus = null;
+        let kimEntries = [], mailEntries = [], teStatus = null, wbStatus = null, vaState = null;
         if (hasAuth) {
           const res = await Promise.allSettled([
             self._fetchHistoryToday(slot, "kim", vnStartMs, vnEndMs),
             self._fetchHistoryToday(slot, "mail", vnStartMs, vnEndMs),
             (typeof towerEase !== "undefined" && towerEase && typeof towerEase.load === "function") ? towerEase.load(Boolean(force)) : Promise.resolve(null),
-            (typeof localTradeApi === "function") ? localTradeApi("/api/world-boss/native/status?" + new URLSearchParams({ slot: String(slot), characterId: String(o.characterId) })) : Promise.resolve(null)
+            (typeof localTradeApi === "function") ? localTradeApi("/api/world-boss/native/status?" + new URLSearchParams({ slot: String(slot), characterId: String(o.characterId) })) : Promise.resolve(null),
+            (typeof localTradeApi === "function") ? localTradeApi("/api/vuot-ai/state?" + new URLSearchParams({ slot: String(slot) })) : Promise.resolve(null)
           ]);
           if (res[0].status === "fulfilled" && Array.isArray(res[0].value)) kimEntries = res[0].value;
           if (res[1].status === "fulfilled" && Array.isArray(res[1].value)) mailEntries = res[1].value;
           if (res[2].status === "fulfilled") teStatus = res[2].value;
           if (res[3].status === "fulfilled") wbStatus = res[3].value;
+          if (res[4].status === "fulfilled") vaState = res[4].value;
         }
         for (const e of kimEntries) {
           const delta = Number(e && e.delta) || 0; if (!delta) continue;
@@ -2900,7 +2995,18 @@ var __vlmRestoreScrolls = function (saved) {
         const earnedItems = Object.keys(earnedMap).map((k) => ({ source: k, amount: earnedMap[k] })).sort((a, b) => b.amount - a.amount);
         const shardItems = Object.keys(shardMap).map((k) => shardMap[k]).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
         const shardTotal = shardItems.reduce((s, it) => s + (Number(it.count) || 0), 0);
-        const out = { ok: true, vnDate, charName: String((typeof o !== "undefined" && o && o.name) || ""), knbNow: Math.max(0, Number((typeof o !== "undefined" && o && o.knb) || 0) || 0), knbSpent: { total: spentTotal, items: spentItems }, knbEarned: { total: earnedTotal, items: earnedItems }, tower: { today: towerToday, limit: towerLimit, best }, shards: { total: shardTotal, items: shardItems }, worldBoss: wbMap, fetchedAt: Date.now() };
+        const vaRunsObj = (vaState && vaState.runs)
+          ? {
+              free: Math.max(0, Number(vaState.runs.free) || 0),
+              freeLimit: Math.max(0, Number(vaState.runs.freeLimit ?? 2) || 2),
+              paid: Math.max(0, Number(vaState.runs.paid) || 0),
+              paidLimit: Math.max(0, Number(vaState.runs.paidLimit ?? 2) || 2),
+              paidKim: Math.max(0, Number(vaState.runs.paidKim ?? 100) || 100),
+              vnDate
+            }
+          : (window.__VLM_VA_RUNS__ && window.__VLM_VA_RUNS__.vnDate === vnDate ? window.__VLM_VA_RUNS__ : null);
+        if (vaRunsObj) window.__VLM_VA_RUNS__ = vaRunsObj;
+        const out = { ok: true, vnDate, charName: String((typeof o !== "undefined" && o && o.name) || ""), knbNow: Math.max(0, Number((typeof o !== "undefined" && o && o.knb) || 0) || 0), knbSpent: { total: spentTotal, items: spentItems }, knbEarned: { total: earnedTotal, items: earnedItems }, tower: { today: towerToday, limit: towerLimit, best }, shards: { total: shardTotal, items: shardItems }, worldBoss: wbMap, vaRuns: vaRunsObj, fetchedAt: Date.now() };
         self._cache = out; self._cacheAt = Date.now(); return out;
       })();
       this._busy = work;

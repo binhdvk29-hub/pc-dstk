@@ -85,6 +85,9 @@
     </div>
   </header>
 
+  <!-- BANNER KHÓA TẠM THỜI 01/01/2027 CHỜ 8H GIEO CÂY -->
+  <div id="evSeedGateBanner" class="hidden" style="background:rgba(120,53,15,0.92);border:1px solid #f59e0b;color:#fef3c7;padding:6px 12px;margin:4px 8px 0;border-radius:6px;display:none;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;"></div>
+
   <!-- THANH ĐẾM NGƯỢC SỰ KIỆN & TỔNG QUAN 4 TAB -->
   <div id="eventSummaryBar" class="event-summary-bar" aria-live="polite"></div>
 
@@ -274,15 +277,43 @@
           Lưu ý: 10 kỹ năng 120 (Đại Thừa Như Lai Chú, Đảo Hư Thiên, Mê Ảnh Tung, Hấp Tinh Yểm, Bế Nguyệt Phất Trần, Ngự Tuyết Ẩn, Hỗn Thiên Khí Công, Ma Âm Phệ Phách, Xuất Ứ Bất Nhiễm, Lưỡng Nghi Chân Khí) là kỹ năng hỗ trợ nên không chọn làm chiêu đánh chính.
         </div>
 
-        <div class="section-title">Sự kiện: Giáng Sinh Giang Hồ (Tự động)</div>
-        <div class="checkbox-grid">
-          <label class="chk"><input type="checkbox" id="evChristmasCheckIn" /> Điểm danh (+ tự nhận mốc 3 / 5 / 7 ngày)</label>
-          <label class="chk"><input type="checkbox" id="evChristmasEscort" /> Hộ tống — Nhận Chuông (tự chạy &amp; nhận 3 chuyến/ngày)</label>
-          <label class="chk"><input type="checkbox" id="evChristmasBoss" /> Boss Tuyết Ma (12h &amp; 20h VN — tự tham chiến &amp; nhận quà)</label>
-          <label class="chk"><input type="checkbox" id="evChristmasTree" /> Cây Thông — tự nhận quà mốc đã mở (không tự góp Chuông)</label>
+        <div id="evChristmasSection">
+          <div class="section-title">Sự kiện: Giáng Sinh Giang Hồ (Tự động)</div>
+          <div class="checkbox-grid">
+            <label class="chk"><input type="checkbox" id="evChristmasCheckIn" /> Điểm danh (+ tự nhận mốc 3 / 5 / 7 ngày)</label>
+            <label class="chk"><input type="checkbox" id="evChristmasEscort" /> Hộ tống — Nhận Chuông (tự chạy &amp; nhận 3 chuyến/ngày)</label>
+            <label class="chk"><input type="checkbox" id="evChristmasBoss" /> Boss Tuyết Ma (12h &amp; 20h VN — tự tham chiến &amp; nhận quà)</label>
+            <label class="chk"><input type="checkbox" id="evChristmasTree" /> Cây Thông — tự nhận quà mốc đã mở (không tự góp Chuông)</label>
+          </div>
+          <div class="buff-cfg-hint">
+            Tự động chạy ngầm không mở bảng, không gián đoạn luyện công. Boss Tuyết Ma yêu cầu nhận thưởng ít nhất 1 chuyến Hộ tống trong ngày — nên bật kèm mục Hộ tống.
+          </div>
         </div>
-        <div class="buff-cfg-hint">
-          Tự động chạy ngầm không mở bảng, không gián đoạn luyện công. Boss Tuyết Ma yêu cầu nhận thưởng ít nhất 1 chuyến Hộ tống trong ngày — nên bật kèm mục Hộ tống.
+        <div id="evGoldenHarvestSection" class="hidden">
+          <div class="section-title">🌳 Sự kiện: Hái Quả Hoàng Kim (Tự động)</div>
+          <div id="evGhLiveStatus" class="buff-cfg-hint" style="color:#fde68a;margin-bottom:6px;">Sẽ tự đồng bộ trạng thái EV khi acc vào game.</div>
+          <div class="checkbox-grid">
+            <label class="chk"><input type="checkbox" id="evGhHarvestEnabled" /> 🍎 Tự động hái quả</label>
+            <label class="chk"><input type="checkbox" id="evGhFreeWaitFull" /> Chờ đủ tối đa đợt mới hái (Hái Thường)</label>
+          </div>
+          <div class="form-row">
+            <label>Chế độ hái</label>
+            <select id="evGhHarvestMode">
+              <option value="free">Hái Thường (Miễn phí)</option>
+              <option value="knb">Thu hoạch đặc biệt (KNB)</option>
+            </select>
+          </div>
+          <div id="evGhKnbTiersBox" class="checkbox-grid" style="margin:4px 0;"></div>
+          <div class="form-row">
+            <label>Món HKMP muốn trúng</label>
+            <select id="evGhKnbShard"><option value="">-- Chọn món HKMP --</option></select>
+          </div>
+          <div class="checkbox-grid">
+            <label class="chk"><input type="checkbox" id="evGhKnbFallbackFree" checked /> Tự chuyển Hái Free khi hết mốc KNB đã tích</label>
+            <label class="chk"><input type="checkbox" id="evGhAutoTasks" /> 📜 Tự nhận Nhiệm vụ ngày (Giang Hồ Lệnh)</label>
+            <label class="chk"><input type="checkbox" id="evGhAutoUpgrade" /> 🌱 Tự nâng cấp cây khi đủ Quả &amp; Linh Thạch</label>
+            <label class="chk"><input type="checkbox" id="evGhUpgradeUseRare" /> Cho phép dùng Tử Tinh / Huyết Long thay Hoàng Kim khi thiếu</label>
+          </div>
         </div>
 
         <div class="section-title">Tự động nâng cao (phần thưởng &amp; đồng hành)</div>
