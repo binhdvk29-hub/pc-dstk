@@ -17,6 +17,17 @@
   const tabStopping = new Set();
   const tabStopCleanups = new Map();
   const MAINT_RETRY_MS = 45000;
+  const sessionLogs = [];
+  const lastTabActionSeen = new Map();
+  const recordSessionLog = (tabIdx, msg) => {
+    const clean = String(msg || '').trim();
+    if (!clean) return;
+    if (lastTabActionSeen.get(tabIdx) === clean) return;
+    lastTabActionSeen.set(tabIdx, clean);
+    const t = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+    sessionLogs.unshift({ tabIdx, time: t, msg: clean });
+    if (sessionLogs.length > 200) sessionLogs.length = 200;
+  };
 
   // DOM refs
   const tabCountSelect = document.getElementById('tabCountSelect');
@@ -958,7 +969,10 @@
         if (b.ttRem > 0) parts.push(`TTL ${formatBuffShort(b.ttRem)}`);
         if (b.luckRem > 0) parts.push(`QHT ${formatBuffShort(b.luckRem)}`);
       }
-      if (tel.lastActionText) parts.push(tel.lastActionText);
+      if (tel.lastActionText) {
+        parts.push(tel.lastActionText);
+        recordSessionLog(index, tel.lastActionText);
+      }
       nextStats = parts.join(' • ');
     } else {
       nextTitle = `Tab ${index + 1} — ${tabLabel}`;
@@ -1339,17 +1353,6 @@
       await persistAndPushAll();
     });
 
-    const sessionLogs = [];
-    const lastTabActionSeen = new Map();
-    const recordSessionLog = (tabIdx, msg) => {
-      const clean = String(msg || '').trim();
-      if (!clean) return;
-      if (lastTabActionSeen.get(tabIdx) === clean) return;
-      lastTabActionSeen.set(tabIdx, clean);
-      const t = new Date().toLocaleTimeString('vi-VN', { hour12: false });
-      sessionLogs.unshift({ tabIdx, time: t, msg: clean });
-      if (sessionLogs.length > 200) sessionLogs.length = 200;
-    };
     let dailyReportReqSeq = 0;
     const syncLogsScopeButtons = () => {
       const selBtn = document.getElementById('logsOnlySelectedBtn');

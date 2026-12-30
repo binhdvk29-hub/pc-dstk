@@ -1484,6 +1484,7 @@
 
     state.lastDailyGiftAt = Date.now();
     setAction('Đã kiểm tra Điểm danh / Mốc cấp / Rương');
+    return true;
   }
 
   async function runWeeklyBoss(save) {
@@ -2247,9 +2248,8 @@
       }
 
       // 1. Điểm danh / Mốc cấp / Rương Phúc Duyên (kiểm tra mỗi 30 phút)
-      if (ap.doDailyGifts && !overlayBusy && !isGameTxBusy() && now - state.lastDailyGiftAt > 30 * 60 * 1000) {
-        await runDailyGifts();
-        return;
+      if (ap.doDailyGifts && !isTownOnlyBlk() && !overlayBusy && !isGameTxBusy() && now - state.lastDailyGiftAt > 30 * 60 * 1000) {
+        if (await runDailyGifts()) return;
       }
 
       // 1b. Tự đổi KNB hàng ngày từ Bạc (100k lượng / KNB)
