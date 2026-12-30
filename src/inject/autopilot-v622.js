@@ -2162,9 +2162,12 @@
             window.__VLM_TOWN_RUNNER__ && typeof window.__VLM_TOWN_RUNNER__.confirmReturn === 'function') {
           const wdLim = Math.max(0, Math.floor(Number(ap.towerDailyLimit) || 0));
           const wdCnt = Number(state.towerTodayCount) || 0;
+          const wdPaidToday = (typeof live?.towerPaidToday === 'number' && Number.isFinite(live.towerPaidToday) && live.towerPaidToday >= 0) ? Math.floor(live.towerPaidToday) : -1;
+          const wdPaidLimit = (typeof live?.towerPaidLimit === 'number' && Number.isFinite(live.towerPaidLimit) && live.towerPaidLimit > 0) ? Math.floor(live.towerPaidLimit) : 0;
+          const wdSrvCap = (wdPaidToday >= 0 && wdPaidLimit > 0) ? (wdPaidToday >= wdPaidLimit) : (live.towerDailyCapped === true);
           const wdTowerReached = Boolean(
             ap.towerAfterLimitMode !== 'keep' &&
-            (live.towerDailyCapped === true || (wdLim > 0 && wdCnt >= wdLim))
+            (wdSrvCap || (wdLim > 0 && wdCnt >= wdLim))
           );
           const wdGoldBossHold = wantHuntFieldGoldBoss(live, ap);
           const wantRet = (ap.doQuestHelper && ((live.dtToday < (live.dtLimit || 40)) || questExtrasPending(live, now)))
@@ -2533,10 +2536,12 @@
       window.__VLM_TOWER_KEEP_AFTER_LIMIT__ = (ap.towerAfterLimitMode === 'keep');
       const towerDailyLimit = Math.max(0, Math.floor(Number(ap.towerDailyLimit) || 0));
       const towerDisplayLimit = towerDailyLimit > 0 ? towerDailyLimit : (Number(live?.towerDailyCapCount) || srvPaidLimit || 500);
+      const hasServerPaid = srvPaidToday >= 0 && srvPaidLimit > 0;
+      const effectiveSrvCapped = hasServerPaid ? srvPaidCapped : Boolean(live?.towerDailyCapped === true);
       const reachedTowerDailyLimit = Boolean(
         ap.afterDailyMode === 'tower' &&
         ap.towerAfterLimitMode !== 'keep' &&
-        ((towerDailyLimit > 0 && towerTodayCount >= towerDailyLimit) || live?.towerDailyCapped === true || srvPaidCapped)
+        ((towerDailyLimit > 0 && towerTodayCount >= towerDailyLimit) || effectiveSrvCapped)
       );
 
       const holdTowerForGoldBoss = Boolean(ap.afterDailyMode === 'tower' && wantHuntFieldGoldBoss(live, ap));
