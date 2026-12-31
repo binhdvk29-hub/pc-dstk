@@ -773,6 +773,30 @@ window.__VLM_GAME_STATE__ = {
     const dtCanUseLdt = (o.lvl >= minDtLv) && (ldtCount > 0) && (ldtUsed < ldtCap) && (dtToday < dtHardCap);
     const dtRemaining = (o.lvl >= minDtLv) && ((dtToday < dtLimit) || dtCanUseLdt);
     const lb = safe(function () { return typeof N === "function" ? (Number(N("misc", "lb")) || 0) : 0; }, 0);
+    const satUsed = safe(function () {
+      if (typeof satUsedToday === "function") {
+        const u = satUsedToday();
+        if (u !== null && Number.isFinite(Number(u))) return Math.max(0, Number(u) | 0);
+      }
+      if (typeof localDaTauClockDay === "function" && typeof localAssassinUsage === "function") {
+        const day = localDaTauClockDay();
+        if (day) return Math.max(0, Number(localAssassinUsage(day)) | 0);
+      }
+      return 0;
+    }, 0);
+    const dongSon = safe(function () {
+      const p = typeof Q === "function" ? Q() : null;
+      const tokens = Math.max(0, Number(p && p.stat && p.stat.tokens) || 0);
+      const used = (typeof localEventDailyItems === "function" && p) ? localEventDailyItems(p) : [];
+      const arr = typeof mc !== "undefined" && Array.isArray(mc) ? mc : [];
+      const total = arr.length || 8;
+      const opened = Array.isArray(used) ? used.length : 0;
+      const nextCost = (opened < total && arr[opened]) ? (Number(arr[opened][0]) || 0) : 0;
+      const day = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
+      const knbWon = (typeof oe !== "undefined" && oe && oe.wallet && oe.wallet.dongSonKnb && oe.wallet.dongSonKnb.day === day)
+        ? (Number(oe.wallet.dongSonKnb.knb) || 0) : 0;
+      return { tokens, opened, total, nextCost, knbWon };
+    }, { tokens: 0, opened: 0, total: 8, nextCost: 0, knbWon: 0 });
     const lbOk = safe(function () {
       if (o.lvl < 20) return false;
       if (typeof sourceAssassinBudget !== "undefined" && sourceAssassinBudget &&
@@ -905,6 +929,12 @@ window.__VLM_GAME_STATE__ = {
       reborn: reborn,
       lb: lb,
       lbOk: lbOk,
+      satUsed: satUsed,
+      tokens: dongSon.tokens,
+      dongSonOpened: dongSon.opened,
+      dongSonTotal: dongSon.total,
+      dongSonNextCost: dongSon.nextCost,
+      dongSonKnbWon: dongSon.knbWon,
       boatLeft: boatLeft,
       dgAvailable: dgAvailable,
       wb: wb,
@@ -1173,7 +1203,9 @@ window.__VLM_GAME_ACTIONS__ = {
       thien_hoang: "thienhoang",
       dinh_quoc: "dinhquoc",
       dong_sat: "dongsat",
-      an_bang: "anbang"
+      an_bang: "anbang",
+      hiep_cot: "hiepcot",
+      nhu_tinh: "nhutinh"
     };
     const keys = [];
     if (Array.isArray(setIds)) {
@@ -1206,7 +1238,9 @@ window.__VLM_GAME_ACTIONS__ = {
       thien_hoang: "thienhoang",
       dinh_quoc: "dinhquoc",
       dong_sat: "dongsat",
-      an_bang: "anbang"
+      an_bang: "anbang",
+      hiep_cot: "hiepcot",
+      nhu_tinh: "nhutinh"
     };
     let keepKeys = [];
     if (Array.isArray(keepSetIds)) {
@@ -1215,7 +1249,7 @@ window.__VLM_GAME_ACTIONS__ = {
         if (k && !keepKeys.includes(k)) keepKeys.push(k);
       }
       window.__VLM_PROTECT_GOLD_SET_KEYS__ = keepKeys.filter(function (k) {
-        return ["kimphong", "thienhoang", "dinhquoc", "dongsat", "anbang"].includes(k);
+        return ["kimphong", "thienhoang", "dinhquoc", "dongsat", "anbang", "hiepcot", "nhutinh"].includes(k);
       });
     } else if (Array.isArray(window.__VLM_PROTECT_GOLD_SET_KEYS__)) {
       keepKeys = window.__VLM_PROTECT_GOLD_SET_KEYS__.slice();
@@ -1349,7 +1383,7 @@ window.__VLM_GAME_ACTIONS__ = {
       const grpSet = new Set(grpList.map(function (g) { return Number(g); }).filter(function (g) { return Number.isFinite(g) && g > 0; }));
       if (!grpSet.size) return false;
       const keptUids = new Set();
-      const idToKey = { kim_phong: "kimphong", thien_hoang: "thienhoang", dinh_quoc: "dinhquoc", dong_sat: "dongsat", an_bang: "anbang" };
+      const idToKey = { kim_phong: "kimphong", thien_hoang: "thienhoang", dinh_quoc: "dinhquoc", dong_sat: "dongsat", an_bang: "anbang", hiep_cot: "hiepcot", nhu_tinh: "nhutinh" };
       const keepKeys = (Array.isArray(keepSetIds) ? keepSetIds : []).map(function (sid) { return idToKey[String(sid || "").trim()] || String(sid || "").trim(); }).filter(Boolean);
       if (keepKeys.length && typeof GOLD_SET_EXCHANGE !== "undefined" && Array.isArray(GOLD_SET_EXCHANGE) && typeof goldSetOf === "function" && typeof goldSetPieces === "function") {
         const rej = window.__VLM_GOLD_SET_REJECTED__ instanceof Set ? window.__VLM_GOLD_SET_REJECTED__ : null;
@@ -1385,7 +1419,7 @@ window.__VLM_GAME_ACTIONS__ = {
       const quota = window.__VLM_GOLD_SET_QUOTA__;
       const dayNow = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
       if (quota && quota.day === dayNow && Number.isSafeInteger(quota.used) && Number.isSafeInteger(quota.daily) && quota.daily > 0 && quota.used >= quota.daily) return false;
-      const idToKey = { kim_phong: "kimphong", thien_hoang: "thienhoang", dinh_quoc: "dinhquoc", dong_sat: "dongsat", an_bang: "anbang" };
+      const idToKey = { kim_phong: "kimphong", thien_hoang: "thienhoang", dinh_quoc: "dinhquoc", dong_sat: "dongsat", an_bang: "anbang", hiep_cot: "hiepcot", nhu_tinh: "nhutinh" };
       const enabledKeys = (Array.isArray(setIds) ? setIds : []).map(function (sid) { return idToKey[String(sid || "").trim()] || String(sid || "").trim(); }).filter(Boolean);
       if (!enabledKeys.length) return false;
       const rej = window.__VLM_GOLD_SET_REJECTED__ instanceof Set ? window.__VLM_GOLD_SET_REJECTED__ : null;
@@ -1471,7 +1505,9 @@ window.__VLM_GAME_ACTIONS__ = {
       thienhoang: "thien_hoang",
       dinhquoc: "dinh_quoc",
       dongsat: "dong_sat",
-      anbang: "an_bang"
+      anbang: "an_bang",
+      hiepcot: "hiep_cot",
+      nhutinh: "nhu_tinh"
     };
     const rej = window.__VLM_GOLD_SET_REJECTED__ instanceof Set ? window.__VLM_GOLD_SET_REJECTED__ : null;
     const list = [];
@@ -1526,7 +1562,9 @@ window.__VLM_GAME_ACTIONS__ = {
       thien_hoang: "thienhoang",
       dinh_quoc: "dinhquoc",
       dong_sat: "dongsat",
-      an_bang: "anbang"
+      an_bang: "anbang",
+      hiep_cot: "hiepcot",
+      nhu_tinh: "nhutinh"
     };
     const enabledKeys = [];
     if (Array.isArray(setIds)) {
@@ -1645,6 +1683,33 @@ window.__VLM_GAME_ACTIONS__ = {
       }
       if (typeof V === "function") V();
       return { ok: true, exited: !(typeof l !== "undefined" && l && l.tower) };
+    } catch (err) {
+      return { ok: false, reason: String(err && err.message ? err.message : err) };
+    }
+  },
+  openDongSonBox: async function (turn) {
+    if (typeof o === "undefined" || !o || !o.fac || typeof localRewardAction !== "function") {
+      return { ok: false, reason: "no_api" };
+    }
+    if ((typeof localRewardBusy !== "undefined" && localRewardBusy) ||
+        (typeof localRewardPending === "function" && localRewardPending()) ||
+        (window.localGameStorage && window.localGameStorage.frozen)) {
+      return { ok: false, reason: "tx_busy" };
+    }
+    try {
+      const p = typeof Q === "function" ? Q() : null;
+      const used = (typeof localEventDailyItems === "function" && p) ? localEventDailyItems(p) : [];
+      const arr = typeof mc !== "undefined" && Array.isArray(mc) ? mc : [];
+      const t = Number(turn);
+      if (!Number.isSafeInteger(t) || t < 0 || t >= arr.length || used.length !== t) {
+        return { ok: false, reason: "bad_turn" };
+      }
+      const cost = Number(arr[t][0]) || 0;
+      const tokens = Math.max(0, Number(p && p.stat && p.stat.tokens) || 0);
+      if (tokens < cost) return { ok: false, reason: "not_enough_tokens" };
+      const slotNow = typeof m0 === "undefined" ? 0 : m0;
+      const res = await localRewardAction("/api/reward-wallet/event", { slot: slotNow, turn: t });
+      return { ok: true, turn: t, cost: cost, result: res || null };
     } catch (err) {
       return { ok: false, reason: String(err && err.message ? err.message : err) };
     }

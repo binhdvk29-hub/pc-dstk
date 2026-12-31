@@ -91,12 +91,9 @@
   const apVaSwitchSkill = document.getElementById('apVaSwitchSkill');
   const apVaReflectSkillMode = document.getElementById('apVaReflectSkillMode');
   const apVaAutoRestore = document.getElementById('apVaAutoRestore');
-  const evChristmasCheckIn = document.getElementById('evChristmasCheckIn');
-  const evChristmasEscort = document.getElementById('evChristmasEscort');
-  const evChristmasBoss = document.getElementById('evChristmasBoss');
-  const evChristmasTree = document.getElementById('evChristmasTree');
   const apAutoRewards = document.getElementById('apAutoRewards');
   const apAssassinBoat = document.getElementById('apAssassinBoat');
+  const apSatDailyLimit = document.getElementById('apSatDailyLimit');
   const apAutoLdt = document.getElementById('apAutoLdt');
   const apUseQtyLdt = document.getElementById('apUseQtyLdt');
   const apAutoBuyLdt1 = document.getElementById('apAutoBuyLdt1');
@@ -879,15 +876,12 @@
   }
 
   function isMainPcGhCutoverActive() {
-    return Date.now() >= EV_GH_CUTOVER_MS;
+    return true;
   }
 
   function syncMainPcEvSectionVisibility() {
-    const active = isMainPcGhCutoverActive();
-    const xmasEl = document.getElementById('evChristmasSection');
     const ghEl = document.getElementById('evGoldenHarvestSection');
-    if (xmasEl) xmasEl.classList.toggle('hidden', active);
-    if (ghEl) ghEl.classList.toggle('hidden', !active);
+    if (ghEl) ghEl.classList.remove('hidden');
   }
 
   function renderMainPcEvSeedGateBanner() {
@@ -1271,11 +1265,18 @@
     if (apVaSwitchSkill) apVaSwitchSkill.checked = ap.vaSwitchSkill !== false;
     if (apVaReflectSkillMode) apVaReflectSkillMode.value = ['auto', '1x', '3x', '150x'].includes(ap.vaReflectSkillMode) ? ap.vaReflectSkillMode : 'auto';
     if (apVaAutoRestore) apVaAutoRestore.checked = ap.vaAutoRestore !== false;
-    evChristmasCheckIn.checked = Boolean(ap.evChristmasCheckIn);
-    evChristmasEscort.checked = Boolean(ap.evChristmasEscort);
-    evChristmasBoss.checked = Boolean(ap.evChristmasBoss);
-    evChristmasTree.checked = Boolean(ap.evChristmasTree);
     syncMainPcEvSectionVisibility();
+    const dsEl = document.getElementById('evDongSonEnabled');
+    if (dsEl) dsEl.checked = Boolean(ap.evDongSonEnabled);
+    const dsMaxEl = document.getElementById('evDongSonMaxBoxes');
+    if (dsMaxEl) dsMaxEl.value = String(Math.max(1, Math.min(8, Number(ap.evDongSonMaxBoxes) || 8)));
+    const dsTel = telemetryMap.get(activeAutoModalTab);
+    const dsStatusEl = document.getElementById('evDongSonLiveStatus');
+    if (dsStatusEl) {
+      dsStatusEl.innerHTML = dsTel && dsTel.dongSonTotal
+        ? `🪙 Đang có: <b>${Number(dsTel.tokens || 0).toLocaleString('vi-VN')}</b> xu · Đã mở: <b>${dsTel.dongSonOpened || 0}/${dsTel.dongSonTotal}</b> hộp hôm nay`
+        : 'Sẽ tự đồng bộ số Đông Sơn Kim Tiền khi acc vào game.';
+    }
     const gh = telemetryMap.get(activeAutoModalTab)?.ghSummary || null;
     const ghStatusEl = document.getElementById('evGhLiveStatus');
     if (ghStatusEl) {
@@ -1315,6 +1316,7 @@
     }
     apAutoRewards.checked = Boolean(ap.autoRewards);
     apAssassinBoat.checked = ap.doAssassinBoat !== false;
+    if (apSatDailyLimit) apSatDailyLimit.value = Number(ap.satDailyLimit) === 40 ? '40' : '20';
     apAutoLdt.checked = ap.autoUseLdt !== false;
     apUseQtyLdt.value = String(Math.min(100, Math.max(0, Number(ap.useQtyLdt) || 0)));
     const rawBuyLdt = Number(ap.buyQtyLdt);
@@ -1322,10 +1324,6 @@
     if (apAutoBuyLdt1) apAutoBuyLdt1.checked = Boolean(ap.autoBuyLdt) && normBuyLdt === 1;
     if (apAutoBuyLdt10) apAutoBuyLdt10.checked = Boolean(ap.autoBuyLdt) && normBuyLdt === 10;
     apBuyKnbQty.value = String(Math.min(1000, Math.max(0, Number(ap.autoBuyKnbQty) || 0)));
-    const selGoldSets = new Set(Array.isArray(ap.sellSharedGoldSets) ? ap.sellSharedGoldSets : []);
-    document.querySelectorAll('.ap-sell-gold-set').forEach((el) => {
-      el.checked = selGoldSets.has(el.value);
-    });
     const exOnEl = document.getElementById('apAutoExchangeGoldSets');
     if (exOnEl) exOnEl.checked = ap.autoExchangeGoldSets === true;
     const selExGoldSets = new Set(Array.isArray(ap.exchangeGoldSets) ? ap.exchangeGoldSets : ['kim_phong', 'thien_hoang', 'dinh_quoc']);
@@ -1390,10 +1388,8 @@
       vaSwitchSkill: apVaSwitchSkill ? Boolean(apVaSwitchSkill.checked) : true,
       vaReflectSkillMode: apVaReflectSkillMode && ['auto', '1x', '3x', '150x'].includes(apVaReflectSkillMode.value) ? apVaReflectSkillMode.value : 'auto',
       vaAutoRestore: apVaAutoRestore ? Boolean(apVaAutoRestore.checked) : true,
-      evChristmasCheckIn: evChristmasCheckIn.checked,
-      evChristmasEscort: evChristmasEscort.checked,
-      evChristmasBoss: evChristmasBoss.checked,
-      evChristmasTree: evChristmasTree.checked,
+      evDongSonEnabled: Boolean(document.getElementById('evDongSonEnabled')?.checked),
+      evDongSonMaxBoxes: Math.max(1, Math.min(8, Number(document.getElementById('evDongSonMaxBoxes')?.value) || 8)),
       evGhHarvestEnabled: Boolean(document.getElementById('evGhHarvestEnabled')?.checked),
       evGhHarvestMode: document.getElementById('evGhHarvestMode')?.value === 'knb' ? 'knb' : 'free',
       evGhFreeWaitFull: Boolean(document.getElementById('evGhFreeWaitFull')?.checked),
@@ -1406,12 +1402,13 @@
       evGhGateUnlocked: Boolean(prevAp.evGhGateUnlocked),
       autoRewards: apAutoRewards.checked,
       doAssassinBoat: apAssassinBoat.checked,
+      satDailyLimit: Number(apSatDailyLimit?.value) === 40 ? 40 : 20,
       autoUseLdt: apAutoLdt.checked,
       useQtyLdt: clampLdtQty(apUseQtyLdt, 0),
       autoBuyLdt: Boolean(apAutoBuyLdt1?.checked || apAutoBuyLdt10?.checked),
       buyQtyLdt: apAutoBuyLdt10?.checked ? 10 : 1,
       autoBuyKnbQty: Math.min(1000, Math.max(0, Math.floor(Number(apBuyKnbQty.value) || 0))),
-      sellSharedGoldSets: Array.from(document.querySelectorAll('.ap-sell-gold-set:checked')).map((el) => el.value),
+      sellSharedGoldSets: [],
       autoExchangeGoldSets: document.getElementById('apAutoExchangeGoldSets') ? Boolean(document.getElementById('apAutoExchangeGoldSets').checked) : true,
       exchangeGoldSets: Array.from(document.querySelectorAll('.ap-exchange-gold-set:checked')).map((el) => el.value)
     };

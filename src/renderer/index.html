@@ -277,19 +277,7 @@
           Lưu ý: 10 kỹ năng 120 (Đại Thừa Như Lai Chú, Đảo Hư Thiên, Mê Ảnh Tung, Hấp Tinh Yểm, Bế Nguyệt Phất Trần, Ngự Tuyết Ẩn, Hỗn Thiên Khí Công, Ma Âm Phệ Phách, Xuất Ứ Bất Nhiễm, Lưỡng Nghi Chân Khí) là kỹ năng hỗ trợ nên không chọn làm chiêu đánh chính.
         </div>
 
-        <div id="evChristmasSection">
-          <div class="section-title">Sự kiện: Giáng Sinh Giang Hồ (Tự động)</div>
-          <div class="checkbox-grid">
-            <label class="chk"><input type="checkbox" id="evChristmasCheckIn" /> Điểm danh (+ tự nhận mốc 3 / 5 / 7 ngày)</label>
-            <label class="chk"><input type="checkbox" id="evChristmasEscort" /> Hộ tống — Nhận Chuông (tự chạy &amp; nhận 3 chuyến/ngày)</label>
-            <label class="chk"><input type="checkbox" id="evChristmasBoss" /> Boss Tuyết Ma (12h &amp; 20h VN — tự tham chiến &amp; nhận quà)</label>
-            <label class="chk"><input type="checkbox" id="evChristmasTree" /> Cây Thông — tự nhận quà mốc đã mở (không tự góp Chuông)</label>
-          </div>
-          <div class="buff-cfg-hint">
-            Tự động chạy ngầm không mở bảng, không gián đoạn luyện công. Boss Tuyết Ma yêu cầu nhận thưởng ít nhất 1 chuyến Hộ tống trong ngày — nên bật kèm mục Hộ tống.
-          </div>
-        </div>
-        <div id="evGoldenHarvestSection" class="hidden">
+        <div id="evGoldenHarvestSection">
           <div class="section-title">🌳 Sự kiện: Hái Quả Hoàng Kim (Tự động)</div>
           <div id="evGhLiveStatus" class="buff-cfg-hint" style="color:#fde68a;margin-bottom:6px;">Sẽ tự đồng bộ trạng thái EV khi acc vào game.</div>
           <div class="checkbox-grid">
@@ -316,10 +304,38 @@
           </div>
         </div>
 
+        <div id="evDongSonSection">
+          <div class="section-title">🪙 Sự kiện: Hộp Đông Sơn (Đông Sơn Kim Tiền)</div>
+          <div id="evDongSonLiveStatus" class="buff-cfg-hint" style="color:#fde68a;margin-bottom:4px;">Sẽ tự đồng bộ số Đông Sơn Kim Tiền khi acc vào game.</div>
+          <div class="checkbox-grid">
+            <label class="chk"><input type="checkbox" id="evDongSonEnabled" /> Tự động mở Hộp Đông Sơn hằng ngày</label>
+          </div>
+          <div class="form-row">
+            <label>Số hộp mở tối đa/ngày</label>
+            <select id="evDongSonMaxBoxes">
+              <option value="8">8 hộp (Tổng 1.425 xu · Ô 8 ≥ 100 KNB)</option>
+              <option value="7">7 hộp (Tổng 1.025 xu)</option>
+              <option value="6">6 hộp (Tổng 625 xu)</option>
+              <option value="5">5 hộp (Tổng 325 xu)</option>
+              <option value="4">4 hộp (Tổng 175 xu)</option>
+              <option value="3">3 hộp (Tổng 95 xu)</option>
+              <option value="2">2 hộp (Tổng 45 xu)</option>
+              <option value="1">1 hộp (10 xu)</option>
+            </select>
+          </div>
+        </div>
+
         <div class="section-title">Tự động nâng cao (phần thưởng &amp; đồng hành)</div>
         <div class="checkbox-grid">
           <label class="chk"><input type="checkbox" id="apAutoRewards" /> Tự mở Hồng Bao / Đại Hồng Bao &amp; nhận Thành tựu (Phần thưởng)</label>
-          <label class="chk"><input type="checkbox" id="apAssassinBoat" /> Sau Dã Tẩu: đi nốt Sát Thủ (≤ 20 lệnh bài/ngày) &amp; thuyền Phong Lăng Độ</label>
+          <label class="chk"><input type="checkbox" id="apAssassinBoat" /> Sau Dã Tẩu: đi nốt Sát Thủ &amp; thuyền Phong Lăng Độ</label>
+        </div>
+        <div class="form-row">
+          <label>Giới hạn Sát Thủ hằng ngày</label>
+          <select id="apSatDailyLimit">
+            <option value="20">20 lượt/ngày (100% phần thưởng)</option>
+            <option value="40">40 lượt/ngày (lượt 21–40 thưởng 50%)</option>
+          </select>
         </div>
         <div class="buff-cfg-list">
           <div class="buff-cfg-row">
@@ -346,21 +362,12 @@
           <label class="chk"><input type="checkbox" class="ap-exchange-gold-set" value="thien_hoang" checked /> Thiên Hoàng (30K)</label>
           <label class="chk"><input type="checkbox" class="ap-exchange-gold-set" value="dinh_quoc" checked /> Định Quốc (30K)</label>
           <label class="chk"><input type="checkbox" class="ap-exchange-gold-set" value="dong_sat" /> Động Sát (35K)</label>
+          <label class="chk"><input type="checkbox" class="ap-exchange-gold-set" value="hiep_cot" /> Hiệp Cốt (40K)</label>
+          <label class="chk"><input type="checkbox" class="ap-exchange-gold-set" value="nhu_tinh" /> Nhu Tình (40K)</label>
           <label class="chk"><input type="checkbox" class="ap-exchange-gold-set" value="an_bang" /> An Bang (50K)</label>
         </div>
-        <div class="section-title">Tự bán trang bị Bộ Hoàng Kim chung</div>
-        <div class="checkbox-grid" id="apSellGoldSetsGrid">
-          <label class="chk"><input type="checkbox" class="ap-sell-gold-set" value="kim_phong" /> Kim Phong</label>
-          <label class="chk"><input type="checkbox" class="ap-sell-gold-set" value="dinh_quoc" /> Định Quốc</label>
-          <label class="chk"><input type="checkbox" class="ap-sell-gold-set" value="thien_hoang" /> Thiên Hoàng</label>
-          <label class="chk"><input type="checkbox" class="ap-sell-gold-set" value="nhu_tinh" /> Nhu Tình</label>
-          <label class="chk"><input type="checkbox" class="ap-sell-gold-set" value="hiep_cot" /> Hiệp Cốt</label>
-          <label class="chk"><input type="checkbox" class="ap-sell-gold-set" value="an_bang" /> An Bang</label>
-          <label class="chk"><input type="checkbox" class="ap-sell-gold-set" value="dong_sat" /> Động Sát</label>
-          <label class="chk"><input type="checkbox" class="ap-sell-gold-set" value="hong_anh" /> Hồng Ảnh</label>
-        </div>
         <div class="buff-cfg-hint">
-          Chỉ bán đồ chưa khóa, +0 trong Hành trang. Luôn giữ lại 1 bản hợp lệ mỗi món của các bộ đang bật đổi Kim (chỉ bán món trùng dư &amp; bộ không đổi). Không bán đồ đang mặc, đồ khóa, HK Môn Phái, Bạch Kim hay đồ trong Kho.
+          Bỏ qua đồ khóa, đã cường hóa (+1 trở lên) và đồ Giftcode/GM. (Đã gỡ tính năng tự bán HKC lấy Bạc để tránh bán nhầm đồ bộ).
         </div>
         <div class="buff-cfg-hint">
           Phần thưởng chạy ngầm 30 phút/lần (tôn trọng giới hạn 20 Hồng Bao + 20 Đại Hồng Bao/ngày/tài khoản). Phó bản hiện dùng chế độ Phó Bản của game: tự đi lần lượt đến hết lượt rồi quay lại Luyện công.
