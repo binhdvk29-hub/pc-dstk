@@ -921,7 +921,7 @@
     el.classList.remove('hidden');
     el.style.display = 'flex';
     el.innerHTML = `
-      <div>🔒 <b>${statusTag}</b> · Đợi 8h, sau khi bạn Gieo cây, các chức năng sẽ mở lại, để các bạn không bỏ lỡ nhiệm vụ EV <span style="color:#fde68a">(${lockedTabs.length} tab đang tạm khóa chỉ Luyện Công)</span></div>
+      <div>🔒 <b>${statusTag}</b> · Đợi 8h, sau khi bạn Gieo cây, các chức năng sẽ mở lại, để các bạn không bỏ lỡ nhiệm vụ EV</div>
       <div style="display:flex;gap:6px;">
         <button type="button" id="btnUnlockGhAll" class="btn-gold" style="padding:3px 10px;font-size:11px;">🔓 Mở khóa ngay</button>
       </div>
