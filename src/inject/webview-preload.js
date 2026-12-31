@@ -835,7 +835,7 @@ window.__VLM_GAME_STATE__ = {
     const isInVaNow = function () {
       return safe(function () {
         const room = typeof vuotAi !== "undefined" && vuotAi && typeof vuotAi.room === "function" ? vuotAi.room() : null;
-        if (room && room.phase === "active") return true;
+        if (room && room.phase === "active" && room.solo !== true) return true;
         const b = typeof worldBossNativeClient !== "undefined" && worldBossNativeClient && typeof worldBossNativeClient.battle === "function" ? worldBossNativeClient.battle() : null;
         if (b && String((b.worldBoss && b.worldBoss.eventId) || "").startsWith("vuotai-")) return true;
         const hud = document.getElementById("vuotAiHud");
@@ -1283,7 +1283,7 @@ window.__VLM_GAME_ACTIONS__ = {
     if (l.town) return { ok: true, already: true, ready: this.isTownReady() };
     if (l.deadT > 0 || l.trongThuong) return { ok: false, reason: "cooldown_or_dead" };
     const allowExit = !opts || opts.allowExitTower !== false;
-    const inVaNow = Boolean((typeof vuotAi !== "undefined" && vuotAi && typeof vuotAi.room === "function" && (() => { const r = vuotAi.room(); return r && r.phase === "active"; })()) || (typeof worldBossNativeClient !== "undefined" && worldBossNativeClient && typeof worldBossNativeClient.battle === "function" && (() => { const b = worldBossNativeClient.battle(); return b && String((b.worldBoss && b.worldBoss.eventId) || "").startsWith("vuotai-"); })()) || (() => { const h = document.getElementById("vuotAiHud"); return h && !h.hidden && h.offsetParent !== null; })());
+    const inVaNow = Boolean((typeof vuotAi !== "undefined" && vuotAi && typeof vuotAi.room === "function" && (() => { const r = vuotAi.room(); return r && r.phase === "active" && r.solo !== true; })()) || (typeof worldBossNativeClient !== "undefined" && worldBossNativeClient && typeof worldBossNativeClient.battle === "function" && (() => { const b = worldBossNativeClient.battle(); return b && String((b.worldBoss && b.worldBoss.eventId) || "").startsWith("vuotai-"); })()) || (() => { const h = document.getElementById("vuotAiHud"); return h && !h.hidden && h.offsetParent !== null; })());
     if (l.battlefield || l.__vlmVaState || inVaNow || (l.dg && l.dg.kind === "wb")) return { ok: false, reason: "in_combat_instance" };
     if (l.tower) {
       if (!allowExit || typeof Cs !== "function") return { ok: false, reason: "in_combat_instance" };
@@ -1300,7 +1300,7 @@ window.__VLM_GAME_ACTIONS__ = {
   },
   ensureInTownReady: async function (maxWaitMs, opts) {
     if (!this.isTownOnlyActive() || this.isTownReady()) return { ok: true, ready: true };
-    const inVaNow = Boolean((typeof vuotAi !== "undefined" && vuotAi && typeof vuotAi.room === "function" && (() => { const r = vuotAi.room(); return r && r.phase === "active"; })()) || (typeof worldBossNativeClient !== "undefined" && worldBossNativeClient && typeof worldBossNativeClient.battle === "function" && (() => { const b = worldBossNativeClient.battle(); return b && String((b.worldBoss && b.worldBoss.eventId) || "").startsWith("vuotai-"); })()) || (() => { const h = document.getElementById("vuotAiHud"); return h && !h.hidden && h.offsetParent !== null; })());
+    const inVaNow = Boolean((typeof vuotAi !== "undefined" && vuotAi && typeof vuotAi.room === "function" && (() => { const r = vuotAi.room(); return r && r.phase === "active" && r.solo !== true; })()) || (typeof worldBossNativeClient !== "undefined" && worldBossNativeClient && typeof worldBossNativeClient.battle === "function" && (() => { const b = worldBossNativeClient.battle(); return b && String((b.worldBoss && b.worldBoss.eventId) || "").startsWith("vuotai-"); })()) || (() => { const h = document.getElementById("vuotAiHud"); return h && !h.hidden && h.offsetParent !== null; })());
     if (typeof l !== "undefined" && l && (l.battlefield || l.__vlmVaState || inVaNow || (l.dg && l.dg.kind === "wb") || l.deadT > 0 || l.trongThuong)) {
       return { ok: false, reason: "in_combat_instance" };
     }
@@ -1674,7 +1674,7 @@ window.__VLM_GAME_ACTIONS__ = {
       const lvlOk = o.lvl >= 20 || (typeof Q === "function" && Q().stat && Q().stat.reborn > 0);
       const tpBlocked = Boolean(typeof l !== "undefined" && l && l.town && (l.tpCd || 0) > 0);
       const inBf = Boolean(typeof l !== "undefined" && l && (l.battlefield || l.sat));
-      const inVa = Boolean((typeof vuotAi !== "undefined" && vuotAi && typeof vuotAi.room === "function" && (() => { const rm = vuotAi.room(); return rm && rm.phase === "active"; })()) || (typeof worldBossNativeClient !== "undefined" && worldBossNativeClient && typeof worldBossNativeClient.battle === "function" && (() => { const b = worldBossNativeClient.battle(); return b && String((b.worldBoss && b.worldBoss.eventId) || "").startsWith("vuotai-"); })()));
+      const inVa = Boolean((typeof vuotAi !== "undefined" && vuotAi && typeof vuotAi.room === "function" && (() => { const rm = vuotAi.room(); return rm && rm.phase === "active" && rm.solo !== true; })()) || (typeof worldBossNativeClient !== "undefined" && worldBossNativeClient && typeof worldBossNativeClient.battle === "function" && (() => { const b = worldBossNativeClient.battle(); return b && String((b.worldBoss && b.worldBoss.eventId) || "").startsWith("vuotai-"); })()));
       const rwBusy = Boolean(typeof localRewardBusy !== "undefined" && localRewardBusy);
       if (!d2() && !tpBlocked && !inBf && !inVa && !rwBusy && lvlOk && r && (r.wbTries | 0) < cap) {
         wu();
@@ -1937,7 +1937,7 @@ window.__VLM_WORLD_BOSS__ = {
       }
     }
     const isVaClient = Boolean(
-      (typeof vuotAi !== "undefined" && vuotAi && typeof vuotAi.room === "function" && (() => { const r = vuotAi.room(); return r && r.phase === "active"; })()) ||
+      (typeof vuotAi !== "undefined" && vuotAi && typeof vuotAi.room === "function" && (() => { const r = vuotAi.room(); return r && r.phase === "active" && r.solo !== true; })()) ||
       (typeof worldBossNativeClient !== "undefined" && worldBossNativeClient && typeof worldBossNativeClient.battle === "function" && (() => { const b = worldBossNativeClient.battle(); return b && String((b.worldBoss && b.worldBoss.eventId) || "").startsWith("vuotai-"); })()) ||
       (() => { const h = document.getElementById("vuotAiHud"); return h && !h.hidden && h.offsetParent !== null; })()
     );
@@ -3140,6 +3140,7 @@ var __vlmRestoreScrolls = function (saved) {
       const slot = typeof m0 === "number" ? m0 : (window.localGameSlot | 0);
       try {
         await rwFn("/api/tower-ease/buy", { slot: slot });
+        await new Promise(function (r) { setTimeout(r, 500); });
         const after = await this.getStatus(true);
         const bought = Boolean(after.ok && (after.boughtToday || after.tokens > st.tokens));
         return { ok: bought, reason: bought ? "" : "buy_failed", status: after };
@@ -3179,7 +3180,8 @@ var __vlmRestoreScrolls = function (saved) {
         if (!res || res.ok !== true || !Number.isSafeInteger(res.from) || !Number.isSafeInteger(res.to)) {
           return { ok: false, reason: String((res && (res.error || res.message)) || "use_failed") };
         }
-        const after = await this.getStatus(true);
+        try { if (typeof towerEase !== "undefined" && towerEase && typeof towerEase.load === "function") await towerEase.load(true); } catch {}
+        const after = await this.getStatus(false);
         return { ok: true, from: res.from, to: res.to, floors: Number(res.floors) || 500, status: after };
       } catch (e) {
         return { ok: false, reason: String((e && e.message) || e) };
@@ -3265,7 +3267,7 @@ var __vlmRestoreScrolls = function (saved) {
       var b=(typeof worldBossNativeClient!=="undefined"&&worldBossNativeClient&&typeof worldBossNativeClient.battle==="function")?worldBossNativeClient.battle():null;
       var hud=document.getElementById("vuotAiHud");
       var hudOn=Boolean(hud&&!hud.hidden&&hud.offsetParent!==null);
-      var inVa=Boolean((room&&room.phase==="active")||(b&&String((b.worldBoss&&b.worldBoss.eventId)||"").startsWith("vuotai-"))||hudOn);
+      var inVa=Boolean((room&&room.phase==="active"&&room.solo!==true)||(b&&String((b.worldBoss&&b.worldBoss.eventId)||"").startsWith("vuotai-"))||hudOn);
       var stage=Number((room&&(room.stage||room.wave))||(b&&(b.stage||b.wave))||0)||0;
       var mode=String((room&&room.mode)||(room&&room.stageMode)||(b&&b.stageMode)||"");
       var hp=Number(room&&room.stageHp)||0;var maxHp=Number(room&&room.stageMaxHp)||0;

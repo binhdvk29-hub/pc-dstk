@@ -2,6 +2,9 @@
 (async function () {
   const GAME_DATA = window.VLM_GAME_DATA;
   const GAME_URL = GAME_DATA.GAME_URL;
+  const EV_GH_CUTOVER_MS = 1798736400000; // 2027-01-01T00:00:00+07:00
+  const EV_GH_OPEN_MS = 1798765200000;    // 2027-01-01T08:00:00+07:00
+  const EV_GH_GATE_END_MS = 1798822800000; // 2027-01-02T00:00:00+07:00
 
   let config = null;
   let injectBundle = '';
@@ -874,10 +877,6 @@
     bar.innerHTML = `<div class="ev-left">${hkHtml}</div><div class="ev-right">${summaryRight}</div>`;
     renderMainPcEvSeedGateBanner();
   }
-
-  const EV_GH_CUTOVER_MS = 1798736400000; // 2027-01-01T00:00:00+07:00
-  const EV_GH_OPEN_MS = 1798765200000;    // 2027-01-01T08:00:00+07:00
-  const EV_GH_GATE_END_MS = 1798822800000; // 2027-01-02T00:00:00+07:00
 
   function isMainPcGhCutoverActive() {
     return Date.now() >= EV_GH_CUTOVER_MS;
