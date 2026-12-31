@@ -2144,6 +2144,20 @@
                 state.txCooldownUntil = 0;
                 try { state.rewardsNextAt = 0; state.rewardsNeedsTown = false; await checkRewardsAuto(); } catch (_) {}
               }
+              if (ap.evDongSonEnabled && typeof actionsGoldSell.openDongSonBox === 'function') {
+                let dsCount = 0;
+                for (let dsTry = 0; dsTry < 8; dsTry++) {
+                  const lvDs = readLiveGameState(null);
+                  if (!wantDongSonOpen(lvDs, ap)) break;
+                  await waitTxIdle(3500);
+                  state.txCooldownUntil = 0;
+                  const dsRes = await runWithTxLock(() => actionsGoldSell.openDongSonBox(Number(lvDs.dongSonOpened) || 0).catch(() => null), 4000);
+                  if (!dsRes || !dsRes.ok) break;
+                  dsCount++;
+                  await sleep(250);
+                }
+                if (dsCount > 0) trip.notes.push(`mở ${dsCount} Hộp Đông Sơn`);
+              }
             } finally {
               trip.runningSteps = false;
             }
@@ -2188,8 +2202,9 @@
             const wantSellHkc = grpsMain.length > 0 && typeof actionsGoldSell.hasSellableSharedGold === 'function' && actionsGoldSell.hasSellableSharedGold(grpsMain, keepGoldSetIds);
             const wantGiftTown = Boolean(ap.doDailyGifts && live?.qua && (live.qua.login > 0 || live.qua.lvms > 0 || live.qua.chest > 0));
             const wantRwTown = Boolean(ap.autoRewards && state.rewardsNeedsTown);
-            if (wantExSet || wantSellHkc || wantGiftTown || wantRwTown) {
-              startTrip(wantExSet ? 'Đổi bộ HKC' : (wantSellHkc ? 'Bán HKC thừa' : (wantGiftTown ? 'Nhận quà ngày' : 'Mở thưởng')));
+            const wantDongSon = wantDongSonOpen(live, ap);
+            if (wantExSet || wantSellHkc || wantGiftTown || wantRwTown || wantDongSon) {
+              startTrip(wantExSet ? 'Đổi bộ HKC' : (wantSellHkc ? 'Bán HKC thừa' : (wantDongSon ? 'Mở Hộp Đông Sơn' : (wantGiftTown ? 'Nhận quà ngày' : 'Mở thưởng'))));
               return;
             }
             if (!state.lastTownPendTripAt) state.lastTownPendTripAt = now;
@@ -2955,6 +2970,16 @@
     return { cycles: Math.min(due, maxCycles), next: next + due * cycle, maxCycles };
   }
 
+  function wantDongSonOpen(lv, ap) {
+    if (!lv || !ap || !ap.evDongSonEnabled) return false;
+    const maxBoxes = Math.max(1, Math.min(8, Number(ap.evDongSonMaxBoxes) || 8));
+    const opened = Number(lv.dongSonOpened) || 0;
+    const total = Number(lv.dongSonTotal) || 8;
+    const cost = Number(lv.dongSonNextCost) || 0;
+    const tokens = Number(lv.tokens) || 0;
+    return opened < Math.min(maxBoxes, total) && cost > 0 && tokens >= cost;
+  }
+
   async function checkDongSonEvent() {
     if (isManualPaused()) return;
     const ap = state.config.autopilot;
@@ -2964,14 +2989,13 @@
     if (state.txBusy || nowWall < state.txCooldownUntil || state.exitingGame || !isInGame() || isGameTxBusy()) return;
     const lv = readLiveGameState(null);
     if (!lv || state.inWeeklyBoss || lv.inWb || lv.inVa || lv.inWorldBossArena) return;
-    const maxBoxes = Math.max(1, Math.min(8, Number(ap.evDongSonMaxBoxes) || 8));
-    const opened = Number(lv.dongSonOpened) || 0;
-    const total = Number(lv.dongSonTotal) || 8;
-    const cost = Number(lv.dongSonNextCost) || 0;
-    const tokens = Number(lv.tokens) || 0;
-    if (opened >= Math.min(maxBoxes, total) || cost <= 0 || tokens < cost) return;
     const act = window.__VLM_GAME_ACTIONS__;
+    if (act && typeof act.isTownOnlyActive === 'function' && act.isTownOnlyActive() &&
+        typeof act.isTownReady === 'function' && !act.isTownReady()) return;
+    if (!wantDongSonOpen(lv, ap)) return;
     if (!act || typeof act.openDongSonBox !== 'function') return;
+    const opened = Number(lv.dongSonOpened) || 0;
+    const cost = Number(lv.dongSonNextCost) || 0;
     state.dongSonNextCheckAt = nowWall + 15000;
     try {
       const res = await runWithTxLock(() => act.openDongSonBox(opened).catch(() => null), 4000);
