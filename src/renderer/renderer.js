@@ -47,7 +47,6 @@
   const accountsModal = document.getElementById('accountsModal');
   const accountsTableWrap = document.getElementById('accountsTableWrap');
   const autoModal = document.getElementById('autoModal');
-  const updateModal = document.getElementById('updateModal');
 
   // Tuỳ Chọn modal controls
   const apTabStrip = document.getElementById('apTabStrip');
@@ -105,13 +104,7 @@
   const apBuyKnbQty = document.getElementById('apBuyKnbQty');
 
   // Update controls
-  const openUpdateBtn = document.getElementById('openUpdateBtn');
   const minimizeTrayBtn = document.getElementById('minimizeTrayBtn');
-  const updateAlertBadge = document.getElementById('updateAlertBadge');
-  const updateStatusBox = document.getElementById('updateStatusBox');
-  const downloadUpdateBtn = document.getElementById('downloadUpdateBtn');
-  const installUpdateBtn = document.getElementById('installUpdateBtn');
-  let currentUpdaterState = 'idle';
 
   // ==================== INIT ====================
   const ver = await window.vlmAPI.getVersion();
@@ -132,7 +125,6 @@
   renderGrid();
   bindEvents();
   startTelemetryLoop();
-  startAutoUpdateMonitor();
 
   // ==================== DROPDOWNS & TAB STRIP ====================
   function renderAutoTabStrip() {
@@ -1599,9 +1591,6 @@
       loadAutoFormForTab(activeAutoModalTab);
       autoModal.classList.remove('hidden');
     });
-    document.getElementById('openUpdateBtn').addEventListener('click', () => {
-      updateModal.classList.remove('hidden');
-    });
     if (minimizeTrayBtn) {
       minimizeTrayBtn.addEventListener('click', () => {
         window.vlmAPI.minimizeToTray?.().catch(() => {});
@@ -1737,72 +1726,6 @@
     });
 
     // Updater
-    function applyUpdaterIndicator(payload) {
-      const state = payload?.state || 'idle';
-      currentUpdaterState = state;
-
-      const prefixMap = {
-        checking: '⏳ ',
-        available: '🔔 ',
-        downloading: '⬇️ ',
-        downloaded: '✅ ',
-        'not-available': '✔ ',
-        error: '⚠️ '
-      };
-      const prefix = prefixMap[state] || '';
-      updateStatusBox.textContent = payload?.message ? `${prefix}${payload.message}` : '';
-
-      downloadUpdateBtn.classList.toggle('hidden', state !== 'available');
-      installUpdateBtn.classList.toggle('hidden', state !== 'downloaded');
-
-      openUpdateBtn.classList.remove('has-update', 'update-downloading', 'update-ready');
-      updateAlertBadge.classList.remove('downloading', 'ready');
-
-      if (state === 'available') {
-        openUpdateBtn.classList.add('has-update');
-        openUpdateBtn.title = `Có bản cập nhật mới v${payload?.version || ''} — Bấm để tải`;
-        updateAlertBadge.textContent = '!';
-        updateAlertBadge.classList.remove('hidden');
-      } else if (state === 'downloading') {
-        openUpdateBtn.classList.add('update-downloading');
-        openUpdateBtn.title = payload?.message || 'Đang tải bản cập nhật...';
-        updateAlertBadge.textContent = '⬇';
-        updateAlertBadge.classList.add('downloading');
-        updateAlertBadge.classList.remove('hidden');
-      } else if (state === 'downloaded') {
-        openUpdateBtn.classList.add('update-ready');
-        openUpdateBtn.title = `Đã tải xong v${payload?.version || ''} — Bấm để Cài Đặt & Khởi Động Lại`;
-        updateAlertBadge.textContent = '↻';
-        updateAlertBadge.classList.add('ready');
-        updateAlertBadge.classList.remove('hidden');
-      } else {
-        openUpdateBtn.title = 'Kiểm tra cập nhật ứng dụng';
-        updateAlertBadge.classList.add('hidden');
-      }
-    }
-
-    document.getElementById('checkUpdateNowBtn').addEventListener('click', () => {
-      window.vlmAPI.checkUpdate();
-    });
-    downloadUpdateBtn.addEventListener('click', () => {
-      window.vlmAPI.downloadUpdate();
-    });
-    installUpdateBtn.addEventListener('click', () => {
-      window.vlmAPI.installUpdate();
-    });
-
-    window.vlmAPI.onUpdaterStatus((payload) => {
-      applyUpdaterIndicator(payload);
-    });
-  }
-
-  function startAutoUpdateMonitor() {
-    const runSilentCheck = () => {
-      if (['checking', 'available', 'downloading', 'downloaded'].includes(currentUpdaterState)) return;
-      window.vlmAPI.checkUpdate().catch(() => {});
-    };
-    setTimeout(runSilentCheck, 1500);
-    setInterval(runSilentCheck, 30 * 60 * 1000);
   }
 
   function escapeHtml(str) {
