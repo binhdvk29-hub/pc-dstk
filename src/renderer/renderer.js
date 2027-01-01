@@ -1395,7 +1395,7 @@
   // ==================== EVENTS ====================
   function bindEvents() {
     tabCountSelect.addEventListener('change', async () => {
-      config.tabCount = Math.min(4, Math.max(1, Number(tabCountSelect.value) || 4));
+      config.tabCount = Math.min(2, Math.max(1, Number(tabCountSelect.value) || 2));
       renderGrid();
       await persistAndPushAll();
     });
@@ -1643,7 +1643,7 @@
     if (clearWebCacheBtn) {
       clearWebCacheBtn.addEventListener('click', async () => {
         const confirmed = window.confirm(
-          'Xoá toàn bộ lịch sử web và dữ liệu tạm của tất cả 4 tab?\n\nLưu ý: Tài khoản đã lưu và phiên đăng nhập vẫn được giữ nguyên.'
+          'Xoá toàn bộ lịch sử web và dữ liệu tạm của tất cả 2 tab?\n\nLưu ý: Tài khoản đã lưu và phiên đăng nhập vẫn được giữ nguyên.'
         );
         if (!confirmed) return;
 

@@ -42,16 +42,13 @@
         <span>Số Tab</span>
         <select id="tabCountSelect">
           <option value="1">1 Tab</option>
-          <option value="2">2 Tab</option>
-          <option value="3">3 Tab</option>
-          <option value="4" selected>4 Tab</option>
+          <option value="2" selected>2 Tab</option>
         </select>
       </label>
 
       <div class="seg-group" id="layoutGroup" title="Chế độ chia lưới">
         <button data-layout="single" class="seg-btn">1 Tab</button>
-        <button data-layout="grid-2x2" class="seg-btn active">2×2</button>
-        <button data-layout="grid-4col" class="seg-btn">4 Cột</button>
+        <button data-layout="grid-2x2" class="seg-btn active">2 Cột</button>
       </div>
 
       <div class="seg-group power-all-group" title="Bật hoặc Tắt tất cả các tab đang chọn">
@@ -88,7 +85,7 @@
   <!-- BANNER KHÓA TẠM THỜI 01/01/2027 CHỜ 8H GIEO CÂY -->
   <div id="evSeedGateBanner" class="hidden" style="background:rgba(120,53,15,0.92);border:1px solid #f59e0b;color:#fef3c7;padding:6px 12px;margin:4px 8px 0;border-radius:6px;display:none;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;"></div>
 
-  <!-- THANH ĐẾM NGƯỢC SỰ KIỆN & TỔNG QUAN 4 TAB -->
+  <!-- THANH ĐẾM NGƯỢC SỰ KIỆN & TỔNG QUAN 2 TAB -->
   <div id="eventSummaryBar" class="event-summary-bar" aria-live="polite"></div>
 
   <!-- THANH CHUYỂN TAB NHANH (CHỈ HIỆN KHI Ở CHẾ ĐỘ 1 TAB) -->
@@ -107,7 +104,7 @@
       <div class="dialog-toolbar">
         <button id="importJsonBtn" class="btn-gold">Nhập danh sách</button>
         <button id="exportJsonBtn" class="btn-jade">Xuất danh sách</button>
-        <button id="clearWebCacheBtn" class="btn-subtle" title="Xóa lịch sử duyệt web và dữ liệu tạm của tất cả 4 tab; giữ nguyên tài khoản đã lưu">Xoá lịch sử &amp; dữ liệu tạm</button>
+        <button id="clearWebCacheBtn" class="btn-subtle" title="Xóa lịch sử duyệt web và dữ liệu tạm của tất cả 2 tab; giữ nguyên tài khoản đã lưu">Xoá lịch sử &amp; dữ liệu tạm</button>
         <span class="hint-text">Mỗi tab lưu tách biệt một tài khoản. Bật/tắt và đăng nhập chọn trực tiếp ở thanh công cụ bên ngoài.</span>
       </div>
       <div id="accountsTableWrap" class="dialog-body scroll-area"></div>
@@ -388,7 +385,7 @@
         </div>
       </div>
       <div class="dialog-footer">
-        <button id="applyAllTabsAutoBtn" class="btn-jade">Áp Dụng Cho Tất Cả 4 Tab</button>
+        <button id="applyAllTabsAutoBtn" class="btn-jade">Áp Dụng Cho Tất Cả 2 Tab</button>
         <div class="spacer"></div>
         <button class="btn-subtle" data-close="autoModal">Đóng</button>
         <button id="saveSingleAutoBtn" class="btn-gold">Lưu Tab Này</button>

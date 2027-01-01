@@ -13,7 +13,7 @@ let mainWindow = null;
 let appTray = null;
 let isQuitting = false;
 
-const MAX_TAB_COUNT = 4;
+const MAX_TAB_COUNT = 2;
 
 function getConfigPath() {
   return path.join(app.getPath('userData'), CONFIG_FILENAME);
@@ -21,8 +21,8 @@ function getConfigPath() {
 
 function createDefaultConfig() {
   return {
-    tabCount: 4,
-    layout: 'grid-2x2', // 'single' | 'grid-2x2' | 'grid-4col'
+    tabCount: 2,
+    layout: 'grid-2x2', // 'single' | 'grid-2x2'
     fpsLimit: 30,       // 30 | 60
     viewMode: 'normal', // 'normal' | 'compact' | 'hide-map' | 'ultra-light'
     disableGpu: false,
@@ -71,7 +71,8 @@ function loadConfig() {
       };
     });
     merged.tabs = tabs;
-    merged.tabCount = Math.min(MAX_TAB_COUNT, Math.max(1, Number(merged.tabCount) || 4));
+    merged.tabCount = Math.min(MAX_TAB_COUNT, Math.max(1, Number(merged.tabCount) || 2));
+    if (merged.layout === 'grid-4col') merged.layout = 'grid-2x2';
     merged.fpsLimit = Number(merged.fpsLimit) === 60 ? 60 : 30;
     merged.disableGpu = Boolean(parsed.disableGpu);
     merged.towerDailyLimit2000Migrated = true;
@@ -91,7 +92,8 @@ function saveConfig(cfg) {
   try {
     const safeCfg = {
       ...cfg,
-      tabCount: Math.min(MAX_TAB_COUNT, Math.max(1, Number(cfg?.tabCount) || 4)),
+      tabCount: Math.min(MAX_TAB_COUNT, Math.max(1, Number(cfg?.tabCount) || 2)),
+      layout: cfg?.layout === 'grid-4col' ? 'grid-2x2' : cfg?.layout,
       tabs: Array.isArray(cfg?.tabs) ? cfg.tabs.slice(0, MAX_TAB_COUNT) : []
     };
     fs.mkdirSync(path.dirname(cfgPath), { recursive: true });
