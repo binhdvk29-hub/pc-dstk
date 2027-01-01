@@ -14,7 +14,7 @@
   let activeAutoModalTab = 0;
   const webviewMap = new Map(); // tabIndex -> <webview>
   const telemetryMap = new Map(); // tabIndex -> last telemetry
-  const tabPowered = Array(4).fill(false); // Mặc định tắt (chờ Bật Tab / Bật tất cả bên ngoài)
+  const tabPowered = Array(2).fill(false); // Mặc định tắt (chờ Bật Tab / Bật tất cả bên ngoài)
   const tabStartTimers = new Map();
   const tabMaintTimers = new Map();
   const tabStopping = new Set();
@@ -137,8 +137,9 @@
   // ==================== DROPDOWNS & TAB STRIP ====================
   function renderAutoTabStrip() {
     apTabStrip.innerHTML = '';
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < config.tabs.length; i++) {
       const tab = config.tabs[i];
+      if (!tab) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `ap-tab-btn ${i === activeAutoModalTab ? 'active' : ''}`;
@@ -639,7 +640,7 @@
   }
 
   function stopAllTabs() {
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < config.tabs.length; i++) {
       if (tabStartTimers.has(i)) {
         clearTimeout(tabStartTimers.get(i));
         tabStartTimers.delete(i);
@@ -1155,7 +1156,7 @@
   }
 
   function readAccountsFormIntoConfig() {
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < config.tabs.length; i++) {
       const q = (f) => accountsTableWrap.querySelector(`[data-acc-field="${f}"][data-idx="${i}"]`);
       if (!q('label')) continue;
       config.tabs[i].label = q('label').value.trim() || `Tài khoản ${i + 1}`;
@@ -1674,8 +1675,10 @@
       if (!res.ok || !res.data) return;
       const list = Array.isArray(res.data) ? res.data : res.data.accounts;
       if (!Array.isArray(list)) return;
-      list.slice(0, 4).forEach((item, i) => {
-        const idx = typeof item.index === 'number' && item.index >= 0 && item.index < 4 ? item.index : i;
+      const maxTabs = config.tabs.length;
+      list.slice(0, maxTabs).forEach((item, i) => {
+        const idx = typeof item.index === 'number' && item.index >= 0 && item.index < maxTabs ? item.index : i;
+        if (!config.tabs[idx]) return;
         config.tabs[idx].label = item.label || config.tabs[idx].label;
         config.tabs[idx].username = item.username || '';
         config.tabs[idx].password = item.password || '';
@@ -1717,7 +1720,7 @@
       config.disableGpu = Boolean(apDisableGpu && apDisableGpu.checked);
       const ultraAll = apUltraLight.checked;
       const zoomAll = clampZoom(apZoomPercent.value);
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < config.tabs.length; i++) {
         config.tabs[i].ultraLight = ultraAll;
         config.tabs[i].zoomPercent = zoomAll;
         config.tabs[i].autopilot = {
