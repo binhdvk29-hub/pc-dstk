@@ -250,6 +250,19 @@
         <div class="checkbox-grid">
           <label class="chk"><input type="checkbox" id="apAutoTowerEase" /> 🎫 Tự mua &amp; dùng Lệnh Bài Hồi Tháp (50 KNB · 500 tầng dễ/ngày)</label>
         </div>
+        <div class="section-title">💰 Tàng Kim Cốc (bãi luyện công vé Kim)</div>
+        <div class="checkbox-grid">
+          <label class="chk"><input type="checkbox" id="apTkcEnabled" /> Bật tự động Tàng Kim Cốc</label>
+          <label class="chk"><input type="checkbox" id="apTkcAutoEnter" checked /> Tự vào lại hang khi rảnh Luyện công (tự bật autoMap)</label>
+          <label class="chk"><input type="checkbox" id="apTkcAutoBuy" /> Tự mua vé Kim khi hết giờ (tốn KNB)</label>
+          <label class="chk"><input type="checkbox" id="apTkcStopWeek" /> Dừng tự mua vé khi đã nhận Mốc tuần (1 mảnh HKMP)</label>
+        </div>
+        <div class="buff-cfg-list">
+          <div class="buff-cfg-row">
+            <label class="buff-qty">Mua tối đa/ngày <input type="number" id="apTkcMaxTickets" min="1" max="10" value="1" /></label>
+            <label class="buff-qty">Giữ KNB ≥ <input type="number" id="apTkcMinKnbKeep" min="0" max="1000000" value="500" /></label>
+          </div>
+        </div>
         <div class="buff-cfg-list">
           <div class="buff-cfg-row">
             <label class="chk buff-use"><input type="checkbox" id="apTowerAntiStuck" /> Chống kẹt Tháp (rút ra nghỉ khi chết 3 lần / 3p không giảm HP)</label>
@@ -299,6 +312,7 @@
           <div class="checkbox-grid">
             <label class="chk"><input type="checkbox" id="evGhKnbFallbackFree" checked /> Tự chuyển Hái Free khi hết mốc KNB đã tích</label>
             <label class="chk"><input type="checkbox" id="evGhAutoTasks" /> 📜 Tự nhận Nhiệm vụ ngày (Giang Hồ Lệnh)</label>
+            <label class="chk"><input type="checkbox" id="evGhAutoPlant" /> 🌱 Tự động gieo cây Hoàng Kim (khi chưa có cây)</label>
             <label class="chk"><input type="checkbox" id="evGhAutoUpgrade" /> 🌱 Tự nâng cấp cây khi đủ Quả &amp; Linh Thạch</label>
             <label class="chk"><input type="checkbox" id="evGhUpgradeUseRare" /> Cho phép dùng Tử Tinh / Huyết Long thay Hoàng Kim khi thiếu</label>
           </div>

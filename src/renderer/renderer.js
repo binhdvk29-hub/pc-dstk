@@ -887,51 +887,8 @@
   function renderMainPcEvSeedGateBanner() {
     const el = document.getElementById('evSeedGateBanner');
     if (!el) return;
-    const nowMs = Date.now();
-    if (nowMs < EV_GH_CUTOVER_MS || nowMs >= EV_GH_GATE_END_MS) {
-      el.style.display = 'none';
-      el.classList.add('hidden');
-      return;
-    }
-    const lockedTabs = [];
-    for (let i = 0; i < config.tabCount; i++) {
-      const tab = config.tabs[i];
-      const tel = telemetryMap.get(i);
-      if (tab?.autopilot?.evGhGateUnlocked !== true && tel?.evGateLocked !== false) {
-        lockedTabs.push(i);
-      }
-    }
-    if (lockedTabs.length === 0) {
-      el.style.display = 'none';
-      el.classList.add('hidden');
-      return;
-    }
-    const remMs = Math.max(0, EV_GH_OPEN_MS - nowMs);
-    const h = Math.floor(remMs / 3600000);
-    const m = Math.floor((remMs % 3600000) / 60000);
-    const statusTag = nowMs < EV_GH_OPEN_MS
-      ? `⏳ Còn ${h}h${String(m).padStart(2, '0')}p tới 08:00`
-      : '🌱 Đã qua 08:00 — Đang chờ bạn Gieo cây';
-    el.classList.remove('hidden');
-    el.style.display = 'flex';
-    el.innerHTML = `
-      <div>🔒 <b>${statusTag}</b> · Đợi 8h, sau khi bạn Gieo cây, các chức năng sẽ mở lại, để các bạn không bỏ lỡ nhiệm vụ EV</div>
-      <div style="display:flex;gap:6px;">
-        <button type="button" id="btnUnlockGhAll" class="btn-gold" style="padding:3px 10px;font-size:11px;">🔓 Mở khóa ngay</button>
-      </div>
-    `;
-    const unlockBtn = document.getElementById('btnUnlockGhAll');
-    if (unlockBtn) {
-      unlockBtn.onclick = async () => {
-        for (let i = 0; i < config.tabCount; i++) {
-          if (config.tabs[i]?.autopilot) config.tabs[i].autopilot.evGhGateUnlocked = true;
-          const wv = webviewMap.get(i);
-          if (wv) wv.executeJavaScript('try{if(window.__VLM_PC_BRIDGE__)window.__VLM_PC_BRIDGE__.updateConfig({autopilot:{evGhGateUnlocked:true}})}catch(e){}').catch(() => {});
-        }
-        await window.vlmAPI.saveConfig(config).catch(() => {});
-        renderMainPcEvSeedGateBanner();
-      };
-    }
+    el.style.display = 'none';
+    el.classList.add('hidden');
   }
 
   if (typeof setInterval === 'function') {
@@ -1259,6 +1216,18 @@
     }
     if (apTowerAfterLimit) apTowerAfterLimit.value = ap.towerAfterLimitMode === 'keep' ? 'keep' : 'farm';
     if (apAutoTowerEase) apAutoTowerEase.checked = Boolean(ap.autoTowerEase);
+    const apTkcEnabled = document.getElementById('apTkcEnabled');
+    if (apTkcEnabled) apTkcEnabled.checked = Boolean(ap.tkcEnabled);
+    const apTkcAutoEnter = document.getElementById('apTkcAutoEnter');
+    if (apTkcAutoEnter) apTkcAutoEnter.checked = ap.tkcAutoEnter !== false;
+    const apTkcAutoBuy = document.getElementById('apTkcAutoBuy');
+    if (apTkcAutoBuy) apTkcAutoBuy.checked = Boolean(ap.tkcAutoBuy);
+    const apTkcStopWeek = document.getElementById('apTkcStopWeek');
+    if (apTkcStopWeek) apTkcStopWeek.checked = Boolean(ap.tkcStopAfterWeekGoal);
+    const apTkcMaxTickets = document.getElementById('apTkcMaxTickets');
+    if (apTkcMaxTickets) apTkcMaxTickets.value = String(Math.max(1, Math.min(10, Math.floor(Number(ap.tkcMaxTicketsPerDay) || 1))));
+    const apTkcMinKnbKeep = document.getElementById('apTkcMinKnbKeep');
+    if (apTkcMinKnbKeep) apTkcMinKnbKeep.value = String(Math.max(0, Math.min(1000000, Math.floor(Number(ap.tkcMinKnbKeep) ?? 500))));
     if (apTowerAntiStuck) apTowerAntiStuck.checked = Boolean(ap.towerAntiStuck);
     if (apTowerStuckCd) apTowerStuckCd.value = String(Math.min(180, Math.max(2, Math.floor(Number(ap.towerStuckCooldownMin) || 10))));
     if (apVaAntiReflect) apVaAntiReflect.checked = ap.vaAntiReflect !== false;
@@ -1294,6 +1263,8 @@
     if (ghFbEl) ghFbEl.checked = ap.evGhKnbFallbackFree !== false;
     const ghTasksEl = document.getElementById('evGhAutoTasks');
     if (ghTasksEl) ghTasksEl.checked = Boolean(ap.evGhAutoTasks);
+    const ghPlantEl = document.getElementById('evGhAutoPlant');
+    if (ghPlantEl) ghPlantEl.checked = Boolean(ap.evGhAutoPlant);
     const ghUpEl = document.getElementById('evGhAutoUpgrade');
     if (ghUpEl) ghUpEl.checked = Boolean(ap.evGhAutoUpgrade);
     const ghRareEl = document.getElementById('evGhUpgradeUseRare');
@@ -1382,6 +1353,12 @@
       })(),
       towerAfterLimitMode: apTowerAfterLimit?.value === 'keep' ? 'keep' : 'farm',
       autoTowerEase: Boolean(apAutoTowerEase?.checked),
+      tkcEnabled: Boolean(document.getElementById('apTkcEnabled')?.checked),
+      tkcAutoEnter: document.getElementById('apTkcAutoEnter') ? Boolean(document.getElementById('apTkcAutoEnter').checked) : true,
+      tkcAutoBuy: Boolean(document.getElementById('apTkcAutoBuy')?.checked),
+      tkcStopAfterWeekGoal: Boolean(document.getElementById('apTkcStopWeek')?.checked),
+      tkcMaxTicketsPerDay: Math.max(1, Math.min(10, Math.floor(Number(document.getElementById('apTkcMaxTickets')?.value) || 1))),
+      tkcMinKnbKeep: Math.max(0, Math.min(1000000, Math.floor(Number(document.getElementById('apTkcMinKnbKeep')?.value) ?? 500))),
       towerAntiStuck: Boolean(apTowerAntiStuck?.checked),
       towerStuckCooldownMin: Math.min(180, Math.max(2, Math.floor(Number(apTowerStuckCd?.value) || 10))),
       vaAntiReflect: apVaAntiReflect ? Boolean(apVaAntiReflect.checked) : true,
@@ -1397,6 +1374,7 @@
       evGhKnbShard: String(document.getElementById('evGhKnbShard')?.value || '').trim(),
       evGhKnbFallbackFree: document.getElementById('evGhKnbFallbackFree') ? Boolean(document.getElementById('evGhKnbFallbackFree').checked) : true,
       evGhAutoTasks: Boolean(document.getElementById('evGhAutoTasks')?.checked),
+      evGhAutoPlant: Boolean(document.getElementById('evGhAutoPlant')?.checked),
       evGhAutoUpgrade: Boolean(document.getElementById('evGhAutoUpgrade')?.checked),
       evGhUpgradeUseRare: Boolean(document.getElementById('evGhUpgradeUseRare')?.checked),
       evGhGateUnlocked: Boolean(prevAp.evGhGateUnlocked),

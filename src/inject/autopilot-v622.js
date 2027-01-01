@@ -62,9 +62,16 @@
         evGhKnbShard: '',
         evGhKnbFallbackFree: true,
         evGhAutoTasks: false,
+        evGhAutoPlant: false,
         evGhAutoUpgrade: false,
         evGhUpgradeUseRare: false,
         evGhGateUnlocked: false,
+        tkcEnabled: false,
+        tkcAutoEnter: true,
+        tkcAutoBuy: false,
+        tkcMaxTicketsPerDay: 1,
+        tkcMinKnbKeep: 500,
+        tkcStopAfterWeekGoal: false,
         autoRewards: false,
         doAssassinBoat: true,
         satDailyLimit: 20,
@@ -186,6 +193,9 @@
     ghGateDoneLocal: false,
     ghSummary: null,
     dongSonNextCheckAt: 0,
+    lastDongSonTripAt: 0,
+    tkcNextCheckAt: 0,
+    tkcSummary: null,
     vaRunsNextAt: 0
   };
 
@@ -2168,12 +2178,22 @@
                 for (let dsTry = 0; dsTry < 8; dsTry++) {
                   const lvDs = readLiveGameState(null);
                   if (!wantDongSonOpen(lvDs, ap)) break;
-                  await waitTxIdle(3500);
-                  state.txCooldownUntil = 0;
-                  const dsRes = await runWithTxLock(() => actionsGoldSell.openDongSonBox(Number(lvDs.dongSonOpened) || 0).catch(() => null), 4000);
+                  let dsRes = null;
+                  for (let retryDs = 0; retryDs < 3; retryDs++) {
+                    await waitTxIdle(3500);
+                    state.txCooldownUntil = 0;
+                    dsRes = await runWithTxLock(() => actionsGoldSell.openDongSonBox(Number(lvDs.dongSonOpened) || 0).catch(() => null), 4000);
+                    if (dsRes && dsRes.ok) break;
+                    const rsn = String(dsRes?.reason || '');
+                    if (rsn === 'tx_busy' || rsn === 'equip_busy' || rsn === 'busy' || rsn === 'pending') {
+                      await sleep(800);
+                      continue;
+                    }
+                    break;
+                  }
                   if (!dsRes || !dsRes.ok) break;
                   dsCount++;
-                  await sleep(250);
+                  await sleep(450);
                 }
                 if (dsCount > 0) trip.notes.push(`mở ${dsCount} Hộp Đông Sơn`);
               }
@@ -2216,14 +2236,18 @@
             startTrip('Dùng/mua Buff');
             return;
           }
+          if (wantDongSonOpen(live, ap) && now - (state.lastDongSonTripAt || 0) >= 5 * 60000) {
+            state.lastDongSonTripAt = now;
+            startTrip('Mở Hộp Đông Sơn');
+            return;
+          }
           if (now - (state.lastTownFullTripAt || 0) >= 30 * 60000) {
             const wantExSet = keepGoldSetIds.length > 0 && typeof actionsGoldSell.hasCompleteGoldSet === 'function' && actionsGoldSell.hasCompleteGoldSet(keepGoldSetIds);
             const wantSellHkc = grpsMain.length > 0 && typeof actionsGoldSell.hasSellableSharedGold === 'function' && actionsGoldSell.hasSellableSharedGold(grpsMain, keepGoldSetIds);
             const wantGiftTown = Boolean(ap.doDailyGifts && live?.qua && (live.qua.login > 0 || live.qua.lvms > 0 || live.qua.chest > 0));
             const wantRwTown = Boolean(ap.autoRewards && state.rewardsNeedsTown);
-            const wantDongSon = wantDongSonOpen(live, ap);
-            if (wantExSet || wantSellHkc || wantGiftTown || wantRwTown || wantDongSon) {
-              startTrip(wantExSet ? 'Đổi bộ HKC' : (wantSellHkc ? 'Bán HKC thừa' : (wantDongSon ? 'Mở Hộp Đông Sơn' : (wantGiftTown ? 'Nhận quà ngày' : 'Mở thưởng'))));
+            if (wantExSet || wantSellHkc || wantGiftTown || wantRwTown) {
+              startTrip(wantExSet ? 'Đổi bộ HKC' : (wantSellHkc ? 'Bán HKC thừa' : (wantGiftTown ? 'Nhận quà ngày' : 'Mở thưởng')));
               return;
             }
             if (!state.lastTownPendTripAt) state.lastTownPendTripAt = now;
@@ -2968,14 +2992,8 @@
     try { localStorage.setItem(getGhGateStorageKey(), '1'); } catch (_) {}
   }
 
-  function isEvSeedGateActive(ap) {
-    const nowMs = getEvNowMs();
-    if (nowMs < EV_GH_CUTOVER_MS || nowMs >= EV_GH_GATE_END_MS) return false;
-    if (ap && ap.evGhGateUnlocked) {
-      markGhGateDone();
-      return false;
-    }
-    return !readGhGateDone();
+  function isEvSeedGateActive() {
+    return false;
   }
 
   function computeGhRipe(s, nowMs) {
@@ -3090,8 +3108,21 @@
         updatedAt: Date.now()
       };
 
-      const gateWaitingPost8h = isEvSeedGateActive(ap) && evNow >= EV_GH_OPEN_MS;
-      state.ghNextCheckAt = Date.now() + (gateWaitingPost8h ? 30000 : 60000);
+      state.ghNextCheckAt = Date.now() + 60000;
+
+      if (ap.evGhAutoPlant && !s.tree && phase === 'active' && !s.needsApproval && typeof bridge.runAction === 'function') {
+        const pRes = await bridge.runAction('plant', {}, s.seasonId);
+        if (pRes && pRes.ok && pRes.state) {
+          s = pRes.state;
+          state.ghHasTree = Boolean(s.tree);
+          if (s.tree && state.ghSummary) {
+            state.ghSummary.hasTree = true;
+            state.ghSummary.treeLevel = Number(s.tree.level) || 1;
+            state.ghSummary.nextHarvestAt = Number(s.tree.nextHarvestAt) || 0;
+          }
+          setAction('🌱 Tự gieo cây Hoàng Kim');
+        }
+      }
 
       if (!s.tree || !['active', 'harvest'].includes(phase)) return;
 
@@ -3224,6 +3255,76 @@
             paidKim: Math.max(0, Number(r.paidKim ?? 100) || 100),
             vnDate: new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10)
           };
+        }
+      }
+    } catch (_) {}
+  }
+
+  // ==================== TÀNG KIM CỐC (BÃI LUYỆN CÔNG VÉ KIM) ====================
+  async function checkTangKimCoc() {
+    if (isManualPaused()) return;
+    const ap = state.config.autopilot;
+    if (!ap || !ap.tkcEnabled || state.exitingGame || !isInGame()) return;
+    const nowWall = Date.now();
+    if (nowWall < (state.tkcNextCheckAt || 0)) return;
+    if (state.txBusy || nowWall < state.txCooldownUntil || isGameTxBusy()) return;
+    const lv = readLiveGameState(null);
+    if (!lv || lv.dead || lv.town || lv.inTower || lv.inDg || lv.inSat || lv.inBattlefield || lv.inVa || lv.vaPreparing || lv.inWb || lv.inWorldBossArena || state.inWeeklyBoss) return;
+    if (ap.doFieldGoldBoss !== false && lv.goldBoss?.active) return;
+
+    const tkc = window.__VLM_TANG_KIM_COC__;
+    if (!tkc || typeof tkc.getStatus !== 'function') return;
+    state.tkcNextCheckAt = nowWall + 60000;
+    try {
+      let res = await tkc.getStatus();
+      if (!res || !res.ok || !res.status) return;
+      let s = res.status;
+      const rules = s.rules || {};
+      const minLvl = Math.max(1, Number(rules.minLevel) || 90);
+      const dayMs = Math.max(1, Number(rules.dayMs) || 1);
+      const ticketPrice = Math.max(1, Number(rules.kim) || 100);
+      const ticketsPerDay = Math.max(1, Number(rules.ticketsPerDay) || 1);
+      state.tkcSummary = {
+        enabled: Boolean(s.enabled),
+        inside: Boolean(s.inside),
+        timeMs: Number(s.timeMs) || 0,
+        usedMs: Number(s.usedMs) || 0,
+        dayMs,
+        bought: Number(s.bought) || 0,
+        ticketsPerDay,
+        weekMs: Number(s.weekMs) || 0,
+        weekTargetMs: Number(rules.weekMs) || 0,
+        weekPaid: Boolean(s.weekPaid),
+        kim: ticketPrice,
+        minLevel: minLvl
+      };
+      if (!s.enabled || (Number(res.lvl) || 1) < minLvl) return;
+
+      const maxBuyToday = Math.min(ticketsPerDay, Math.max(1, Math.min(10, Number(ap.tkcMaxTicketsPerDay) || 1)));
+      const minKnbKeep = Math.max(0, Number(ap.tkcMinKnbKeep) ?? 500);
+      if (ap.tkcAutoBuy && (Number(s.timeMs) || 0) <= 0 &&
+          (Number(s.bought) || 0) < maxBuyToday &&
+          (Number(s.usedMs) || 0) < dayMs &&
+          !(ap.tkcStopAfterWeekGoal && s.weekPaid) &&
+          ((Number(res.knb) || 0) - ticketPrice) >= minKnbKeep &&
+          typeof tkc.buy === 'function') {
+        const buyRes = await runWithTxLock(() => tkc.buy().catch(() => null), 6000);
+        if (buyRes && buyRes.ok) {
+          log(`💰 Tự mua 1 vé Tàng Kim Cốc (-${ticketPrice} KNB)`);
+          const refreshed = await tkc.getStatus().catch(() => null);
+          if (refreshed && refreshed.ok && refreshed.status) s = refreshed.status;
+        } else {
+          return;
+        }
+      }
+
+      if (ap.tkcAutoEnter !== false && !s.inside && (Number(s.timeMs) || 0) > 0 &&
+          (Number(s.usedMs) || 0) < dayMs && (lv.mode === 'farm' || !lv.mode) && !lv.town &&
+          typeof tkc.enter === 'function') {
+        const entRes = await runWithTxLock(() => tkc.enter().catch(() => null), 6000);
+        if (entRes && entRes.ok) {
+          log('💰 Đã tự vào hang Tàng Kim Cốc');
+          setAction('💰 Vào Tàng Kim Cốc');
         }
       }
     } catch (_) {}
@@ -3485,6 +3586,7 @@
       await checkAutoUseBuffs().catch(() => {});
       await checkDongSonEvent().catch(() => {});
       await checkGoldenHarvestEvent().catch(() => {});
+      await checkTangKimCoc().catch(() => {});
       await checkVaRunsPeriodic().catch(() => {});
       await checkRewardsAuto().catch(() => {});
       await runAutoPilotTick();
@@ -3506,7 +3608,11 @@
         (!prevAp.evChristmasBoss && nextAp.evChristmasBoss) ||
         (!prevAp.evChristmasTree && nextAp.evChristmasTree);
       if (!prevAp.autoRewards && nextAp.autoRewards) state.rewardsNextAt = 0;
-      if (!prevAp.evDongSonEnabled && nextAp.evDongSonEnabled) state.dongSonNextCheckAt = 0;
+      if (!prevAp.evDongSonEnabled && nextAp.evDongSonEnabled) {
+        state.dongSonNextCheckAt = 0;
+        state.lastDongSonTripAt = 0;
+      }
+      if (!prevAp.tkcEnabled && nextAp.tkcEnabled) state.tkcNextCheckAt = 0;
       state.config = {
         ...state.config,
         ...nextCfg,
