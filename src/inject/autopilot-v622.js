@@ -905,13 +905,13 @@
     try {
       if (typeof localRewardBusy !== 'undefined' && localRewardBusy) return true;
       if (typeof localRewardPending === 'function' && localRewardPending()) return true;
-      if (window.localGameStorage && window.localGameStorage.frozen) return true;
+      if (window.localGameStorage && (window.localGameStorage.frozen || window.localGameStorage.pending > 0)) return true;
       if (typeof localEquipmentJobs !== 'undefined' && localEquipmentJobs && localEquipmentJobs.size > 0) return true;
       if (typeof localProgressionPointsQueue !== 'undefined' && localProgressionPointsQueue?.entries?.length > 0) return true;
       const lv = window.__VLM_GAME_STATE__ && typeof window.__VLM_GAME_STATE__.getLive === 'function'
         ? window.__VLM_GAME_STATE__.getLive()
         : null;
-      if (lv && (lv.rewardBusy || lv.pendingTx || lv.storageFrozen || lv.jobsBusy)) return true;
+      if (lv && (lv.rewardBusy || lv.pendingTx || lv.storageFrozen || lv.storagePending || lv.jobsBusy)) return true;
     } catch (_) {
       return true;
     }
@@ -1314,6 +1314,17 @@
 
     if (blocker.retryBtn && isVisible(blocker.retryBtn) && !blocker.retryBtn.disabled && state.rewardRetryClicks < 3 && now - state.rewardRetryClickAt >= 6000) {
       if (await checkServerHealthy()) {
+        const lvRetry = readLiveGameState(null);
+        const safeToGoTown = Boolean(lvRetry && !lvRetry.town && !lvRetry.inVa && !lvRetry.inWorldBossArena && !lvRetry.inWb && !lvRetry.dead);
+        if (safeToGoTown) {
+          const gaRetry = window.__VLM_GAME_ACTIONS__;
+          if (gaRetry && typeof gaRetry.goTown === 'function') {
+            try { gaRetry.goTown(); } catch (_) {}
+          }
+          state.rewardRetryClickAt = now;
+          setAction('Về thành trước khi thử xác nhận lại giao dịch...');
+          return true;
+        }
         state.rewardRetryClickAt = now;
         state.rewardRetryClicks += 1;
         setAction(`Tự bấm [Thử xác nhận lại] (${state.rewardRetryClicks}/3)`);
@@ -1491,12 +1502,16 @@
         if (loginTab) {
           safeClick(loginTab);
           await sleep(220);
-          const claimBtns = document.querySelectorAll('#modal button:not(:disabled)');
-          claimBtns.forEach((b) => {
+          const claimBtns = Array.from(document.querySelectorAll('#modal button:not(:disabled)'));
+          for (const b of claimBtns) {
             const t = (b.textContent || '').trim();
-            if (/điểm danh|nhận/i.test(t) && b.id !== 'mClose') safeClick(b);
-          });
-          await waitTxIdle(4000);
+            if (/điểm danh|nhận/i.test(t) && b.id !== 'mClose') {
+              await waitTxIdle(4000);
+              safeClick(b);
+              await sleep(250);
+              await waitTxIdle(4000);
+            }
+          }
         }
 
         // 2. Mốc cấp (#gLvAll)
@@ -1511,9 +1526,10 @@
           }
         }
 
-        // 3. Mở rương Phúc Duyên (chỉ mở khi đang rảnh ngoài bãi/thành, tránh xung đột khi đang đánh Tháp/Phó bản/Sát thủ)
+        // 3. Mở rương Phúc Duyên (chỉ mở trong thành vì không phải combatIndependent)
         const chestTab = document.querySelector('#giftTabs button[data-g="chest"]');
-        if (chestTab && !isInCombatInstance(liveNow) && !isGameTxBusy()) {
+        const liveChest = readLiveGameState(null);
+        if (chestTab && liveChest?.town && !isInCombatInstance(liveNow) && !isGameTxBusy()) {
           safeClick(chestTab);
           await sleep(220);
           const openBtns = document.querySelectorAll('#modal button:not(:disabled)');
@@ -2379,7 +2395,9 @@
         const actions = window.__VLM_GAME_ACTIONS__;
         if (actions && typeof actions.getKnbStatus === 'function' && typeof actions.buyKnbBatch === 'function') {
           state.lastKnbAt = now;
-          const br = await runWithTxLock(async () => {
+          const trRunner = window.__VLM_TOWN_RUNNER__;
+          const runKnb = async () => runWithTxLock(async () => {
+            await waitTxIdle(3500);
             const knbSt = await actions.getKnbStatus().catch(() => null);
             if (!knbSt || !knbSt.ok) return null;
             const target = Math.min(wantKnbCap, knbSt.limit || 1000);
@@ -2390,6 +2408,13 @@
             const res = await actions.buyKnbBatch(batch).catch(() => null);
             return res && res.ok ? { ...res, target, baseUsed: knbSt.used || 0 } : null;
           }, 3000);
+          const knbPre = await actions.getKnbStatus().catch(() => null);
+          const knbNeed = knbPre && knbPre.ok && Math.min(Math.min(wantKnbCap, knbPre.limit || 1000) - (knbPre.used || 0), Math.floor((knbPre.gold || 0) / (knbPre.price || 100000)), 20) > 0;
+          const br = knbNeed
+            ? (live?.town || !trRunner || typeof trRunner.run !== 'function'
+                ? await runKnb()
+                : await trRunner.run(runKnb, { requireTown: true }))
+            : null;
           if (br && br.ok) {
             setAction(`Tự đổi +${br.bought} KNB (${br.baseUsed + br.bought}/${br.target})`);
             return;
@@ -3101,7 +3126,7 @@
     if (!isGoldenHarvestActive() || isManualPaused()) return;
     const lvBuf = readLiveGameState(null);
     if (state.inWeeklyBoss || lvBuf?.inWb || lvBuf?.inVa || lvBuf?.inWorldBossArena) return;
-    if (state.ghBusy || state.txBusy || Date.now() < state.txCooldownUntil || state.exitingGame || !isInGame()) return;
+    if (state.ghBusy || state.txBusy || Date.now() < state.txCooldownUntil || isGameTxBusy() || state.exitingGame || !isInGame()) return;
 
     const nowWall = Date.now();
     if (nowWall < state.ghNextCheckAt) return;
@@ -3206,8 +3231,15 @@
             for (const kim of unusedTickedTiers) {
               if (knbNow < kim) continue;
               if (kim === topUnusedKim && kim >= 10000 && phase === 'active' && ripeInfo.cycles < (ripeInfo.maxCycles || 4)) continue;
-              if (ctx.rewardBusy) break;
-              const spRes = await bridge.runSynced('special', { kim, shard: shardChoice }, s.seasonId);
+              if (isGameTxBusy()) break;
+              const trGh = window.__VLM_TOWN_RUNNER__;
+              const runSpecial = async () => {
+                await waitTxIdle(3500);
+                return bridge.runSynced('special', { kim, shard: shardChoice }, s.seasonId);
+              };
+              const spRes = (lvBuf?.town || !trGh || typeof trGh.run !== 'function')
+                ? await runSpecial()
+                : await trGh.run(runSpecial, { requireTown: true });
               if (spRes && spRes.ok) {
                 if (spRes.state) s = spRes.state;
                 setAction(`EV Hái Quả: Thu hoạch ${kim.toLocaleString('vi-VN')} KNB (${shardChoice})`);
@@ -3240,22 +3272,37 @@
         }
       }
 
-      if (ap.evGhAutoTasks && phase === 'active' && !ctx.rewardBusy &&
+      if (ap.evGhAutoTasks && phase === 'active' && !isGameTxBusy() &&
           (Number(s.tasksClaimed) || 0) < (Number(s.rules?.tasksPerDay) || 0) &&
           (nowWall - (state.ghLastTaskScanAt || 0) >= 5 * 60 * 1000)) {
         state.ghLastTaskScanAt = nowWall;
         const tasks = Array.isArray(s.tasks) ? s.tasks : [];
         const isNewDay = evNow >= (Number(s.nextDayAt) || 0);
-        for (const t of tasks) {
-          if (!t || (!isNewDay && t.claimed)) continue;
+        const pendingTasks = tasks.filter((t) => {
+          if (!t || (!isNewDay && t.claimed)) return false;
           const tk = String(t.key || '');
-          if (!tk || (nowWall - (state.ghTaskCooldown[tk] || 0) < 5 * 60 * 1000)) continue;
-          state.ghTaskCooldown[tk] = nowWall;
-          const tr = await bridge.runSynced('task', { task: tk }, s.seasonId);
-          if (tr && tr.ok) {
-            setAction(`EV Hái Quả: Nhận NV ${t.name || tk}`);
-            if (tr.state) s = tr.state;
-            await sleep(350);
+          return Boolean(tk && (nowWall - (state.ghTaskCooldown[tk] || 0) >= 5 * 60 * 1000));
+        });
+        if (pendingTasks.length > 0) {
+          const trGhTask = window.__VLM_TOWN_RUNNER__;
+          const runTasksInTown = async () => {
+            for (const t of pendingTasks) {
+              if (isGameTxBusy()) await waitTxIdle(3500);
+              if (isGameTxBusy()) break;
+              const tk = String(t.key || '');
+              state.ghTaskCooldown[tk] = Date.now();
+              const tr = await bridge.runSynced('task', { task: tk }, s.seasonId);
+              if (tr && tr.ok) {
+                setAction(`EV Hái Quả: Nhận NV ${t.name || tk}`);
+                if (tr.state) s = tr.state;
+                await waitTxIdle(3500);
+              }
+            }
+          };
+          if (lvBuf?.town || !trGhTask || typeof trGhTask.run !== 'function') {
+            await runTasksInTown();
+          } else {
+            await trGhTask.run(runTasksInTown, { requireTown: true });
           }
         }
       }
@@ -3324,7 +3371,7 @@
     if (nowWall < (state.tkcNextCheckAt || 0)) return;
     if (state.txBusy || nowWall < state.txCooldownUntil || isGameTxBusy()) return;
     const lv = readLiveGameState(null);
-    if (!lv || lv.dead || lv.town || lv.inTower || lv.inDg || lv.inSat || lv.inBattlefield || lv.inVa || lv.vaPreparing || lv.inWb || lv.inWorldBossArena || state.inWeeklyBoss) return;
+    if (!lv || lv.dead || lv.inTower || lv.inDg || lv.inSat || lv.inBattlefield || lv.inVa || lv.vaPreparing || lv.inWb || lv.inWorldBossArena || state.inWeeklyBoss) return;
     if (ap.doFieldGoldBoss !== false && lv.goldBoss?.active) return;
 
     const tkc = window.__VLM_TANG_KIM_COC__;
@@ -3363,7 +3410,14 @@
           !(ap.tkcStopAfterWeekGoal && s.weekPaid) &&
           ((Number(res.knb) || 0) - ticketPrice) >= minKnbKeep &&
           typeof tkc.buy === 'function') {
-        const buyRes = await runWithTxLock(() => tkc.buy().catch(() => null), 6000);
+        const trTkc = window.__VLM_TOWN_RUNNER__;
+        const buyFn = async () => runWithTxLock(async () => {
+          await waitTxIdle(3500);
+          return tkc.buy().catch(() => null);
+        }, 6000);
+        const buyRes = (lv.town || !trTkc || typeof trTkc.run !== 'function')
+          ? await buyFn()
+          : await trTkc.run(buyFn, { requireTown: true });
         if (buyRes && buyRes.ok) {
           log(`💰 Tự mua 1 vé Tàng Kim Cốc (-${ticketPrice} KNB)`);
           const refreshed = await tkc.getStatus().catch(() => null);
@@ -3394,6 +3448,7 @@
     if (state.inWeeklyBoss || lvBuf?.inWb || lvBuf?.inVa || lvBuf?.inWorldBossArena) return;
     const nowWall = Date.now();
     if (nowWall < state.rewardsNextAt) return;
+    if (state.txBusy || nowWall < state.txCooldownUntil || isGameTxBusy()) return;
     const bridge = window.__VLM_EXTRAS__;
     if (!bridge || typeof bridge.getRewardInfo !== 'function') return;
     const gaRw = window.__VLM_GAME_ACTIONS__;
@@ -3419,8 +3474,7 @@
         state.rewardsNextAt = Date.now() + 30 * 60 * 1000;
         return;
       }
-      if (gaRw && typeof gaRw.isTownOnlyActive === 'function' && gaRw.isTownOnlyActive() &&
-          typeof gaRw.isTownReady === 'function' && !gaRw.isTownReady()) {
+      if (!lvBuf?.town) {
         state.rewardsNeedsTown = true;
         state.rewardsNextAt = Date.now() + 5 * 60 * 1000;
         return;
@@ -3475,7 +3529,7 @@
     if (!ap || !ap.autoTowerEase || state.towerEaseBusy) return false;
     if (now < (state.towerEaseNextAt || 0)) return false;
     if (!live || live.dead || live.inDg || live.inSat || live.inBattlefield || live.inVa || live.inWorldBossArena || live.inWb) return false;
-    if (state.txBusy) return false;
+    if (state.txBusy || now < (state.txCooldownUntil || 0) || isGameTxBusy()) return false;
     const bridge = window.__VLM_TOWER_EASE__;
     if (!bridge || typeof bridge.ready !== 'function' || !bridge.ready()) return false;
     state.towerEaseBusy = true;
@@ -3499,7 +3553,14 @@
           state.towerEaseNextAt = now + 10 * 60000;
           return false;
         }
-        const br = await bridge.buy();
+        const trTe = window.__VLM_TOWN_RUNNER__;
+        const buyTeFn = async () => runWithTxLock(async () => {
+          await waitTxIdle(3500);
+          return bridge.buy().catch(() => null);
+        }, 4000);
+        const br = (live.town || !trTe || typeof trTe.run !== 'function')
+          ? await buyTeFn()
+          : await trTe.run(buyTeFn, { requireTown: true });
         if (!br || !br.ok) {
           const reason = (br && br.reason) || 'không rõ';
           if (reason === 'busy') {

@@ -825,6 +825,7 @@ window.__VLM_GAME_STATE__ = {
     const pendingTx = safe(function () { return typeof localRewardPending === "function" && !!localRewardPending(); }, false);
     const rewardBusy = safe(function () { return typeof localRewardBusy !== "undefined" && !!localRewardBusy; }, false);
     const storageFrozen = safe(function () { return !!(window.localGameStorage && window.localGameStorage.frozen); }, false);
+    const storagePending = safe(function () { return Boolean(window.localGameStorage && window.localGameStorage.pending > 0); }, false);
     const aroundActive = safe(function () { return typeof localAroundEnabled === "function" && !!localAroundEnabled(); }, false);
     const ldtMua = safe(function () { return typeof C4 === "function" ? (C4().n | 0) : 0; }, 0);
     const ldtMax = safe(function () { return typeof T4 === "number" ? (T4 | 0) : 100; }, 100);
@@ -975,6 +976,7 @@ window.__VLM_GAME_STATE__ = {
       pendingTx: pendingTx,
       rewardBusy: rewardBusy,
       storageFrozen: storageFrozen,
+      storagePending: storagePending,
       jobsBusy: jobsBusyNow,
       mapAvailable: mapAvailableNow,
       enemyCount: enemyCount,
@@ -1734,6 +1736,11 @@ window.__VLM_GAME_ACTIONS__ = {
     if (typeof o === "undefined" || !o || !o.fac || typeof I1 !== "function" || typeof Pu !== "function") {
       return { ok: false, reason: "no_fn" };
     }
+    if ((typeof localRewardBusy !== "undefined" && localRewardBusy) ||
+        (typeof localRewardPending === "function" && localRewardPending()) ||
+        (window.localGameStorage && (window.localGameStorage.frozen || window.localGameStorage.pending > 0))) {
+      return { ok: false, reason: "tx_busy" };
+    }
     try {
       const r = I1();
       if (r && r.wbRank && !r.wbClaimed) {
@@ -1825,6 +1832,11 @@ window.__VLM_GAME_ACTIONS__ = {
   setAutoLdt: function (enabled) {
     if (typeof o === "undefined" || !o || !o.fac) {
       return { ok: false, reason: "no_char" };
+    }
+    if ((typeof localRewardBusy !== "undefined" && localRewardBusy) ||
+        (typeof localRewardPending === "function" && localRewardPending()) ||
+        (window.localGameStorage && (window.localGameStorage.frozen || window.localGameStorage.pending > 0))) {
+      return { ok: false, reason: "tx_busy" };
     }
     try {
       const want = Boolean(enabled);
@@ -1971,10 +1983,11 @@ window.__VLM_GAME_ACTIONS__ = {
   },
   buyKnbBatch: async function (amount) {
     if (typeof o === "undefined" || !o || !o.fac || typeof Ba !== "function") return { ok: false, reason: "no_fn" };
+    if (typeof l === "undefined" || !l || !l.town) return { ok: false, reason: "need_town" };
     if (window.__vlmKnbBuyBusy) return { ok: false, reason: "busy" };
     if ((typeof localRewardBusy !== "undefined" && localRewardBusy) ||
         (typeof localRewardPending === "function" && localRewardPending()) ||
-        (window.localGameStorage && window.localGameStorage.frozen)) {
+        (window.localGameStorage && (window.localGameStorage.frozen || window.localGameStorage.pending > 0))) {
       return { ok: false, reason: "reward_busy" };
     }
     const limit = typeof q7 === "number" ? (q7 | 0) : 1000;
@@ -2093,6 +2106,11 @@ window.__VLM_WORLD_BOSS__ = {
     }
   },
   disarmTowerMode: function () {
+    if ((typeof localRewardBusy !== "undefined" && localRewardBusy) ||
+        (typeof localRewardPending === "function" && localRewardPending()) ||
+        (window.localGameStorage && (window.localGameStorage.frozen || window.localGameStorage.pending > 0))) {
+      return false;
+    }
     if (typeof o !== "undefined" && o && o.mode === "tower") {
       o.mode = "farm";
       return true;
@@ -2101,6 +2119,11 @@ window.__VLM_WORLD_BOSS__ = {
   },
   leaveInstanceIfNeeded: async function () {
     if (typeof l === "undefined" || !l) return false;
+    if ((typeof localRewardBusy !== "undefined" && localRewardBusy) ||
+        (typeof localRewardPending === "function" && localRewardPending()) ||
+        (window.localGameStorage && (window.localGameStorage.frozen || window.localGameStorage.pending > 0))) {
+      return false;
+    }
     let exited = false;
     try {
       if (l.tower && typeof Cs === "function") { await Promise.race([Promise.resolve(Cs(false)), new Promise((r) => setTimeout(r, 4000))]); exited = true; }
@@ -2248,7 +2271,7 @@ window.__VLM_EXTRAS__ = {
   },
   openWallet: async function (kind) {
     if (!this.ready() || this.busy() || this.inCombatInstance()) return { ok: false, reason: "busy" };
-    if (typeof localTownOnlyEnabled === "function" && localTownOnlyEnabled() && typeof localTownReady === "function" && !localTownReady()) return { ok: false, reason: "need_town" };
+    if (typeof l === "undefined" || !l || !l.town) return { ok: false, reason: "need_town" };
     try {
       const r = await localRewardAction("/api/reward-wallet/open", { slot: m0, kind: kind, all: true });
       return { ok: Boolean(r && r.ok !== false) };
@@ -2294,7 +2317,8 @@ window.__VLM_CHRISTMAS__ = {
     const rewardBusy = Boolean(
       (typeof localRewardBusy !== "undefined" && localRewardBusy) ||
       (typeof localRewardPending === "function" && localRewardPending()) ||
-      storage.frozen
+      storage.frozen ||
+      storage.pending > 0
     );
     return {
       ok: true,
@@ -2413,7 +2437,8 @@ window.__VLM_GOLDEN_HARVEST__ = {
     const rewardBusy = Boolean(
       (typeof localRewardBusy !== "undefined" && localRewardBusy) ||
       (typeof localRewardPending === "function" && localRewardPending()) ||
-      storage.frozen
+      storage.frozen ||
+      storage.pending > 0
     );
     return {
       ok: true,
@@ -2467,6 +2492,7 @@ window.__VLM_GOLDEN_HARVEST__ = {
     const ctx = this.getContext();
     if (!ctx.ok) return ctx;
     if (ctx.panelOpen) return { ok: false, reason: "panel_open" };
+    if (typeof l === "undefined" || !l || !l.town) return { ok: false, reason: "need_town" };
     if (ctx.rewardBusy || typeof localRewardAction !== "function") return { ok: false, reason: "reward_busy" };
     if (window.__vlmGhActionBusy) return { ok: false, reason: "busy" };
     window.__vlmGhActionBusy = true;
@@ -2505,7 +2531,8 @@ window.__VLM_TANG_KIM_COC__ = {
     const rewardBusy = Boolean(
       (typeof localRewardBusy !== "undefined" && localRewardBusy) ||
       (typeof localRewardPending === "function" && localRewardPending()) ||
-      storage.frozen
+      storage.frozen ||
+      storage.pending > 0
     );
     return {
       ok: true,
@@ -2537,6 +2564,7 @@ window.__VLM_TANG_KIM_COC__ = {
   buy: async function () {
     const ctx = this.getContext();
     if (!ctx.ok) return ctx;
+    if (typeof l === "undefined" || !l || !l.town) return { ok: false, reason: "need_town" };
     if (ctx.rewardBusy) return { ok: false, reason: "tx_busy" };
     if (typeof localRewardAction !== "function") return { ok: false, reason: "no_fn" };
     try {
@@ -2549,6 +2577,7 @@ window.__VLM_TANG_KIM_COC__ = {
   enter: async function () {
     const ctx = this.getContext();
     if (!ctx.ok) return ctx;
+    if (ctx.rewardBusy) return { ok: false, reason: "tx_busy" };
     try {
       const reqId = (window.crypto && typeof window.crypto.randomUUID === "function") ? window.crypto.randomUUID() : ("tkc-" + Date.now());
       await localTradeApi("/api/tang-kim-coc/enter", {
@@ -2931,14 +2960,16 @@ var __vlmRestoreScrolls = function (saved) {
     patched = patched.replace(tradeApiRe, () => tradeApiRepl);
   }
 
-  const flushAnchor = '    if (!retry && !sourceBatchId) await storage.flush();';
-  const flushRepl =
+  const flushBeforeSaveAnchor = '    if (!retry && !creating && (!sourceSync || localStorage.getItem(y8()) !== bn(character))) $();';
+  const flushFallbackAnchor = '    if (!retry && !sourceBatchId) await storage.flush();';
+  const flushJobsWait =
     '    if (!combatIndependent && typeof localEquipmentJobs !== "undefined" && localEquipmentJobs && localEquipmentJobs.size > 0) {\n' +
     '      try { await Promise.allSettled(Array.from(localEquipmentJobs.values())); } catch (_) {}\n' +
-    '    }\n' +
-    '    if (!retry && !sourceBatchId) await storage.flush();';
-  if (patched.includes(flushAnchor)) {
-    patched = patched.replace(flushAnchor, () => flushRepl);
+    '    }\n';
+  if (patched.includes(flushBeforeSaveAnchor)) {
+    patched = patched.replace(flushBeforeSaveAnchor, () => flushJobsWait + flushBeforeSaveAnchor);
+  } else if (patched.includes(flushFallbackAnchor)) {
+    patched = patched.replace(flushFallbackAnchor, () => flushJobsWait + flushFallbackAnchor);
   }
 
   // Hook A: Protect collected Common Gold set pieces from game's built-in autoSellSharedGold
@@ -3261,7 +3292,7 @@ var __vlmRestoreScrolls = function (saved) {
       return Boolean(
         (typeof localRewardBusy !== "undefined" && localRewardBusy) ||
         (typeof localRewardPending === "function" && localRewardPending()) ||
-        (window.localGameStorage && window.localGameStorage.frozen)
+        (window.localGameStorage && (window.localGameStorage.frozen || window.localGameStorage.pending > 0))
       );
     },
     getStatus: async function (force) {
@@ -3306,6 +3337,7 @@ var __vlmRestoreScrolls = function (saved) {
     },
     buy: async function () {
       if (!this.ready()) return { ok: false, reason: "not_ready" };
+      if (typeof l === "undefined" || !l || !l.town) return { ok: false, reason: "need_town" };
       if (this._busy()) return { ok: false, reason: "busy" };
       const st = await this.getStatus(true);
       if (!st.ok) return st;
@@ -3462,6 +3494,7 @@ var __vlmRestoreScrolls = function (saved) {
   function restoreVa(unlockFb){
     window.__VLM_VA_BLOCK_COMPANION__=false;
     if(typeof o==="undefined"||!o)return false;
+    if((typeof localRewardBusy!=="undefined"&&localRewardBusy)||(typeof localRewardPending==="function"&&localRewardPending())||(window.localGameStorage&&(window.localGameStorage.frozen||window.localGameStorage.pending>0)))return false;
     var jr=window.__VLM_VA_JUST_RESTORED__;
     var st=(typeof l!=="undefined"&&l&&l.__vlmVaState)?l.__vlmVaState:readVaOrig();
     if(st){
@@ -3545,7 +3578,7 @@ var __vlmRestoreScrolls = function (saved) {
         }
         var waitEnd=Date.now()+4000;
         while(Date.now()<waitEnd&&l.town){
-          var bWait=Boolean((typeof localRewardBusy!=="undefined"&&localRewardBusy)||(typeof localRewardPending==="function"&&localRewardPending())||(window.localGameStorage&&window.localGameStorage.frozen)||(typeof localEquipmentJobs!=="undefined"&&localEquipmentJobs&&localEquipmentJobs.size>0));
+          var bWait=Boolean((typeof localRewardBusy!=="undefined"&&localRewardBusy)||(typeof localRewardPending==="function"&&localRewardPending())||(window.localGameStorage&&(window.localGameStorage.frozen||window.localGameStorage.pending>0))||(typeof localEquipmentJobs!=="undefined"&&localEquipmentJobs&&localEquipmentJobs.size>0));
           if(!bWait&&(l.tpCd||0)<=0)break;
           await new Promise(function(r){setTimeout(r,250);});
         }
@@ -3577,13 +3610,14 @@ var __vlmRestoreScrolls = function (saved) {
     },
     run:async function(fn,opts){
       var keepInTown=Boolean(opts&&opts.keepInTown);
+      var requireTown=Boolean(opts&&opts.requireTown);
       var maxWaitMs=Number(opts&&opts.maxWaitMs)||12000;
       var isOuter=this.depth===0;
       var prev=isOuter?this.snapshotPrev():null;
       this.depth++;
       try{
         var ga=window.__VLM_GAME_ACTIONS__;
-        if(ga&&typeof ga.isTownOnlyActive==="function"&&ga.isTownOnlyActive()&&!ga.isTownReady()){
+        if((requireTown||(ga&&typeof ga.isTownOnlyActive==="function"&&ga.isTownOnlyActive()))&&ga&&!ga.isTownReady()){
           var tw=await ga.ensureInTownReady(maxWaitMs,opts);
           if(!tw||!tw.ok)return {ok:false,reason:(tw&&tw.reason)||"need_town"};
         }
@@ -3600,6 +3634,7 @@ var __vlmRestoreScrolls = function (saved) {
   setInterval(function(){
     try{
       if(typeof o==="undefined"||!o||!o.fac||typeof l==="undefined"||!l)return;
+      if((typeof localRewardBusy!=="undefined"&&localRewardBusy)||(typeof localRewardPending==="function"&&localRewardPending())||(window.localGameStorage&&(window.localGameStorage.frozen||window.localGameStorage.pending>0)))return;
       var cfg=window.__VLM_VA_CFG__||{};
       var antiReflect=cfg.antiReflect!==false;
       var switchSkill=cfg.switchSkill!==false;
