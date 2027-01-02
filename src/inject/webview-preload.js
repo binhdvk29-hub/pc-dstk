@@ -1696,8 +1696,8 @@ window.__VLM_GAME_ACTIONS__ = {
     if ((typeof localRewardBusy !== "undefined" && localRewardBusy) ||
         (typeof localRewardPending === "function" && localRewardPending()) ||
         (typeof localEquipmentJobs !== "undefined" && localEquipmentJobs && localEquipmentJobs.size > 0) ||
-        (window.localGameStorage && (window.localGameStorage.frozen || window.localGameStorage.pending))) {
-      return { ok: false, reason: (window.localGameStorage && window.localGameStorage.pending) ? "storage_pending" : "tx_busy" };
+        (window.localGameStorage && window.localGameStorage.frozen)) {
+      return { ok: false, reason: "tx_busy" };
     }
     if (typeof localTownOnlyEnabled === "function" && localTownOnlyEnabled() && typeof localTownReady === "function" && !localTownReady()) {
       return { ok: false, reason: "need_town" };
