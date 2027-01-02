@@ -1977,10 +1977,13 @@
                 state.lastMapCheckAt = 0;
                 if (prevM && ['farm', 'tower', 'quest'].includes(prevM)) {
                   const curTodayCnt = Number(state.towerTodayCount) || 0;
+                  const wbTdl = Math.max(0, Math.floor(Number(ap.towerDailyLimit) || 0));
+                  const wbCapTarget = Math.max(1, Math.floor(Number(live?.towerPaidLimit) || 500));
+                  const wbHonorSrvCap = Boolean(wbTdl > 0 && wbTdl <= wbCapTarget && live?.towerDailyCapped === true);
                   const towerCapBlocked = Boolean(
                     prevM === 'tower' && ap.towerAfterLimitMode !== 'keep' && (
-                      live?.towerDailyCapped === true ||
-                      (Number(ap.towerDailyLimit) > 0 && curTodayCnt >= Number(ap.towerDailyLimit)) ||
+                      wbHonorSrvCap ||
+                      (wbTdl > 0 && curTodayCnt >= wbTdl) ||
                       (ap.towerAntiStuck && state.towerStuckUntil > now)
                     )
                   );
@@ -2282,9 +2285,11 @@
           const wdPaidToday = (typeof live?.towerPaidToday === 'number' && Number.isFinite(live.towerPaidToday) && live.towerPaidToday >= 0) ? Math.floor(live.towerPaidToday) : -1;
           const wdPaidLimit = (typeof live?.towerPaidLimit === 'number' && Number.isFinite(live.towerPaidLimit) && live.towerPaidLimit > 0) ? Math.floor(live.towerPaidLimit) : 0;
           const wdSrvCap = (wdPaidToday >= 0 && wdPaidLimit > 0) ? (wdPaidToday >= wdPaidLimit) : (live.towerDailyCapped === true);
+          const wdCapTarget = wdPaidLimit > 0 ? wdPaidLimit : 500;
+          const wdHonorSrvCap = Boolean(wdLim > 0 && wdLim <= wdCapTarget && wdSrvCap);
           const wdTowerReached = Boolean(
             ap.towerAfterLimitMode !== 'keep' &&
-            (wdSrvCap || (wdLim > 0 && wdCnt >= wdLim))
+            (wdHonorSrvCap || (wdLim > 0 && wdCnt >= wdLim))
           );
           const wdGoldBossHold = wantHuntFieldGoldBoss(live, ap);
           const wantRet = (ap.doQuestHelper && ((live.dtToday < (live.dtLimit || 40)) || questExtrasPending(live, now)))
@@ -2654,10 +2659,12 @@
       const towerDisplayLimit = towerDailyLimit > 0 ? towerDailyLimit : (Number(live?.towerDailyCapCount) || srvPaidLimit || 500);
       const hasServerPaid = srvPaidToday >= 0 && srvPaidLimit > 0;
       const effectiveSrvCapped = hasServerPaid ? srvPaidCapped : Boolean(live?.towerDailyCapped === true);
+      const srvCapTarget = srvPaidLimit > 0 ? srvPaidLimit : 500;
+      const honorSrvCap = Boolean(towerDailyLimit > 0 && towerDailyLimit <= srvCapTarget && effectiveSrvCapped);
       const reachedTowerDailyLimit = Boolean(
         ap.afterDailyMode === 'tower' &&
         ap.towerAfterLimitMode !== 'keep' &&
-        ((towerDailyLimit > 0 && towerTodayCount >= towerDailyLimit) || effectiveSrvCapped)
+        ((towerDailyLimit > 0 && towerTodayCount >= towerDailyLimit) || honorSrvCap)
       );
 
       const holdTowerForGoldBoss = Boolean(ap.afterDailyMode === 'tower' && wantHuntFieldGoldBoss(live, ap));
