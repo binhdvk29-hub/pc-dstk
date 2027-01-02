@@ -3292,7 +3292,7 @@ var __vlmRestoreScrolls = function (saved) {
       return Boolean(
         (typeof localRewardBusy !== "undefined" && localRewardBusy) ||
         (typeof localRewardPending === "function" && localRewardPending()) ||
-        (window.localGameStorage && (window.localGameStorage.frozen || window.localGameStorage.pending > 0))
+        (window.localGameStorage && window.localGameStorage.frozen)
       );
     },
     getStatus: async function (force) {
@@ -3335,13 +3335,13 @@ var __vlmRestoreScrolls = function (saved) {
         return { ok: false, reason: String((e && e.message) || e) };
       }
     },
-    buy: async function () {
+    buy: async function (opts) {
       if (!this.ready()) return { ok: false, reason: "not_ready" };
-      if (typeof l === "undefined" || !l || !l.town) return { ok: false, reason: "need_town" };
       if (this._busy()) return { ok: false, reason: "busy" };
+      const ignorePaidCap = Boolean(opts && opts.ignorePaidCap);
       const st = await this.getStatus(true);
       if (!st.ok) return st;
-      if (st.paidSpent) return { ok: false, reason: "paid_cap_reached", status: st };
+      if (!ignorePaidCap && st.paidSpent) return { ok: false, reason: "paid_cap_reached", status: st };
       if (st.boughtToday) return { ok: false, reason: "already_bought", status: st };
       if (st.knb < st.kim) return { ok: false, reason: "insufficient_knb", status: st };
       const rwFn = typeof localRewardAction === "function" ? localRewardAction : null;
@@ -3357,13 +3357,14 @@ var __vlmRestoreScrolls = function (saved) {
         return { ok: false, reason: String((e && e.message) || e) };
       }
     },
-    use: async function () {
+    use: async function (opts) {
       if (!this.ready()) return { ok: false, reason: "not_ready" };
       if (this._busy()) return { ok: false, reason: "busy" };
       if (typeof l !== "undefined" && l && l.tower) return { ok: false, reason: "in_tower" };
+      const ignorePaidCap = Boolean(opts && opts.ignorePaidCap);
       const st = await this.getStatus(true);
       if (!st.ok) return st;
-      if (st.paidSpent) return { ok: false, reason: "paid_cap_reached", status: st };
+      if (!ignorePaidCap && st.paidSpent) return { ok: false, reason: "paid_cap_reached", status: st };
       if (st.usedToday) return { ok: false, reason: "already_used", status: st };
       if (st.tokens <= 0) return { ok: false, reason: "no_tokens", status: st };
       if (st.ease && Number(st.ease.to) > 0 && st.towerBest < Number(st.ease.to)) {
